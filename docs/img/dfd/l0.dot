@@ -1,0 +1,18 @@
+digraph G { rankdir=LR;
+  graph [fontname="Liberation Serif", fontsize=11, bgcolor="white", pad=0.2, nodesep=0.5, ranksep=0.7];
+  node  [fontname="Liberation Serif", fontsize=11, color=black, penwidth=1.1];
+  edge  [fontname="Liberation Serif", fontsize=9.5, color=black, arrowsize=0.7, penwidth=1.0];
+  U [shape=box, label="Student /\nPublic User"];
+  R [shape=box, label="Researcher /\nEvaluator"];
+  E [shape=box, label="eBird\n(checklist exports)"];
+  S [shape=box, label="SoIB Partnership\n(published results)"];
+  P [shape=circle, width=1.7, fixedsize=true, label="0\nBird Trend\nExplorer"];
+  U -> P [label="Species search, filters,\neBird file, campus name"];
+  P -> U [label="3D species stories, trend charts,\natlas, plain-language summary"];
+  R -> P [label="Validation request,\nfilter settings"];
+  P -> R [label="Ablation table, validation\nresults, CSV export"];
+  P -> E [dir=back, label="Checklists: date, place,\neffort, species list"];
+  P -> S [dir=back, label="National & state trends,\nyearly indices, categories"];
+  {rank=same; U; R}
+  {rank=same; E; S}
+}

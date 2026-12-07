@@ -1,0 +1,24 @@
+digraph G { rankdir=TB;
+  graph [fontname="Liberation Serif", fontsize=11, bgcolor="white", pad=0.2, nodesep=0.5, ranksep=0.7];
+  node  [fontname="Liberation Serif", fontsize=11, color=black, penwidth=1.1];
+  edge  [fontname="Liberation Serif", fontsize=9.5, color=black, arrowsize=0.7, penwidth=1.0];
+  U [shape=box, label="Student / Public User"];
+  E [shape=box, label="eBird export\n(user's file)"];
+  D1 [shape=plaintext, label=<<table border="0" cellborder="1" sides="TB" cellpadding="4"><tr><td sides="TB">D1: SoIB Trend Data</td></tr></table>>];
+  D2 [shape=plaintext, label=<<table border="0" cellborder="1" sides="TB" cellpadding="4"><tr><td sides="TB">D2: Checklist Dataset (in browser)</td></tr></table>>];
+  P1 [shape=circle, width=1.25, fixedsize=true, label="1.0\nLoad and Parse\nChecklists"];
+  P2 [shape=circle, width=1.25, fixedsize=true, label="2.0\nEstimate\nTrend"];
+  P3 [shape=circle, width=1.25, fixedsize=true, label="3.0\nBrowse Atlas\nand Species"];
+  E -> P1 [label="CSV / TXT rows"];
+  P1 -> D2 [label="Checklists, list\nlengths, detections"];
+  U -> P2 [label="Species, region,\nlocation, effort filter"];
+  D2 -> P2 [label="Selected\nchecklists"];
+  P2 -> U [label="Trend, 95% range,\nverdict, chart"];
+  D1 -> P2 [label="SoIB trend for\ncomparison"];
+  U -> P3 [label="Search, state,\nhabitat, sort"];
+  D1 -> P3 [label="Species records,\nyearly indices"];
+  P3 -> U [label="Species list, alerts,\ntrend detail"];
+  {rank=same; P1; P2; P3}
+  P1 -> P2 -> P3 [style=invis];
+  {rank=min; E; U}
+}

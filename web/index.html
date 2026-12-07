@@ -1,0 +1,820 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bird Trend Explorer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE: a field guide written by a data desk. Calm, exact, a little awed.
+IDEA: the sky itself is the page; each species flies in as you turn to its entry.
+PICTURE: hand-built 3D birds (modelled + animated in Blender) flying through a live dawn sky.
+COLOUR and TYPE: sky tints set by each bird's habitat; ink #12222c; decline #b8432f, increase #2c7d52. Instrument Serif + Geist.
+LAYOUT: fixed WebGL sky behind; one frosted field-guide page per species on the left, the bird on the right.
+*/
+:root{color-scheme:light dark;
+--ink:light-dark(#12222c,#e8eef0);--muted:light-dark(#46565f,#a7b6bd);--faint:light-dark(rgba(18,34,44,.14),rgba(232,238,240,.16));
+--panel:light-dark(rgba(248,250,249,.74),rgba(12,20,26,.72));--panel2:light-dark(rgba(248,250,249,.9),rgba(12,20,26,.88));
+--dec:light-dark(#b8432f,#ff8a72);--inc:light-dark(#2c7d52,#6fd39d);--acc:#2f8fb8;
+--serif:"Instrument Serif",Georgia,serif;--sans:"Geist",system-ui,sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:72px}
+body{margin:0;background:light-dark(#cfe0e8,#0b141a);color:var(--ink);font:16px/1.55 var(--sans);overflow-x:clip;-webkit-font-smoothing:antialiased}
+h1,h2,h3{font-family:var(--serif);font-weight:400;line-height:1.04;text-wrap:balance;margin:0}
+a{color:inherit}
+.num{font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#sky{position:fixed;inset:0;width:100%;height:100%;z-index:0;display:block}
+.top{position:fixed;top:0;left:0;right:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px max(4vw,16px);pointer-events:none}
+.top>*{pointer-events:auto}
+.mark{font-family:var(--serif);font-size:22px;text-decoration:none;white-space:nowrap}
+.mark i{color:var(--muted)}
+.idx{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;background:var(--panel);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-radius:999px;padding:4px}
+.idx a{font-size:13px;text-decoration:none;padding:7px 11px;border-radius:999px;color:var(--muted);white-space:nowrap;min-height:32px;display:flex;align-items:center}
+.idx a.on{background:var(--ink);color:light-dark(#f4f7f8,#0d161c)}
+@media(max-width:860px){.idx a:not(.on){display:none}}
+.load{position:fixed;right:max(4vw,16px);bottom:18px;z-index:6;font-size:13px;color:var(--muted);background:var(--panel);backdrop-filter:blur(10px);padding:8px 12px;border-radius:999px;transition:opacity .6s}
+.load.done{opacity:0;pointer-events:none}
+</style>
+<canvas id="sky" aria-hidden="true"></canvas>
+<header class="top">
+  <a class="mark" href="#top">Bird Trend <i>Explorer</i></a>
+  <nav class="idx" id="idx" aria-label="Species"></nav>
+</header>
+<div class="load" id="load">Loading birds…</div>
+
+<style>
+main{position:relative;z-index:1}
+.hero{min-height:100svh;display:grid;align-content:center;padding:110px max(5vw,16px) 70px}
+.hero .in{max-width:640px}
+.kick{font-size:14px;color:var(--muted);margin:0 0 18px;display:flex;gap:10px;align-items:center}
+.kick b{font-weight:500;color:var(--ink)}
+.hero h1{font-size:clamp(44px,min(7vw,9.5svh),88px);letter-spacing:-.01em}
+.hero h1 em{font-style:italic}
+.hero h1 .w{display:inline-block;opacity:0;transform:translateY(.4em);animation:up .9s cubic-bezier(.2,.7,.2,1) forwards}
+@keyframes up{to{opacity:1;transform:none}}
+.lede{font-size:18px;max-width:52ch;color:var(--ink);margin:22px 0 30px;opacity:0;animation:up .9s 1.1s forwards}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;max-width:640px;background:var(--faint);border-radius:18px;overflow:hidden;opacity:0;animation:up .9s 1.4s forwards}
+.stats div{background:var(--panel);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);padding:14px 16px}
+.stats b{display:block;font-family:var(--serif);font-weight:400;font-size:clamp(30px,4vw,42px);line-height:1}
+.stats span{font-size:13px;color:var(--muted);display:block;margin-top:6px;line-height:1.3}
+.cue{margin-top:34px;font-size:14px;color:var(--muted);display:flex;gap:10px;align-items:center;opacity:0;animation:up .9s 1.8s forwards}
+.cue i{width:1px;height:34px;background:currentColor;display:block;transform-origin:top;animation:cue 2.2s infinite}
+@keyframes cue{0%{transform:scaleY(0)}50%{transform:scaleY(1)}100%{transform:scaleY(1);opacity:0}}
+@media(max-width:760px){.hero{align-content:end;padding-top:48svh}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+<style>
+.chap{min-height:150svh;position:relative;padding:22svh max(5vw,16px) 0}
+.page{position:relative;max-width:540px;background:var(--panel);backdrop-filter:blur(18px) saturate(1.2);-webkit-backdrop-filter:blur(18px) saturate(1.2);border-radius:26px;padding:clamp(20px,3vw,34px)}
+.stage{position:absolute;right:0;top:0;bottom:0;width:50%;cursor:grab;touch-action:pan-y}
+.stage:active{cursor:grabbing}
+.tag{font-size:13px;color:var(--muted);display:flex;flex-wrap:wrap;gap:6px 14px}
+.page h2{font-size:clamp(40px,5vw,60px);margin:10px 0 2px}
+.sci{font-family:var(--serif);font-style:italic;font-size:20px;color:var(--muted);margin:0 0 22px}
+.big{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+.big b{font-family:var(--serif);font-weight:400;font-size:clamp(64px,9vw,104px);line-height:.9;letter-spacing:-.02em;white-space:nowrap}
+.big span{font-size:14px;color:var(--muted);max-width:20ch;line-height:1.35}
+.cat{display:inline-flex;align-items:center;gap:8px;font-size:14px;font-weight:500;margin:12px 0 0}
+.cat::before{content:"";width:9px;height:9px;border-radius:50%;background:currentColor}
+.meter{position:relative;height:42px;margin:18px 0 6px}
+.meter .ax{position:absolute;left:0;right:0;top:20px;height:2px;background:var(--faint)}
+.meter .z{position:absolute;top:8px;bottom:8px;width:1px;background:var(--ink);opacity:.5}
+.meter .ci{position:absolute;top:15px;height:12px;border-radius:6px;opacity:.28;transition:left 1.2s cubic-bezier(.2,.7,.2,1),width 1.2s cubic-bezier(.2,.7,.2,1)}
+.meter .pt{position:absolute;top:13px;width:16px;height:16px;border-radius:50%;margin-left:-8px;border:2px solid var(--panel2);transition:left 1.2s cubic-bezier(.2,.7,.2,1)}
+.ticks{position:relative;height:16px;font-size:12px;color:var(--muted)}
+.ticks span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 18px;margin:22px 0 0;padding:18px 0 0;border-top:1px solid var(--faint)}
+.grid dt{font-size:13px;color:var(--muted)}
+.grid dd{margin:2px 0 0;font-size:17px;font-weight:500}
+.grid dd small{display:block;font-size:12.5px;color:var(--muted);font-weight:400}
+.proj{margin:20px 0 0;padding:14px 16px;border-radius:16px;background:var(--faint);font-size:15px}
+.proj b{font-family:var(--serif);font-weight:400;font-size:28px}
+.src{font-size:12.5px;color:var(--muted);margin:16px 0 0}
+.page>*{opacity:0;transform:translateY(16px);transition:opacity .8s,transform .8s cubic-bezier(.2,.7,.2,1)}
+.chap.in .page>*{opacity:1;transform:none}
+.chap.in .page>*:nth-child(2){transition-delay:.06s}.chap.in .page>*:nth-child(3){transition-delay:.12s}.chap.in .page>*:nth-child(4){transition-delay:.18s}.chap.in .page>*:nth-child(5){transition-delay:.24s}.chap.in .page>*:nth-child(6){transition-delay:.3s}.chap.in .page>*:nth-child(n+7){transition-delay:.36s}
+.hint{position:absolute;right:max(5vw,16px);top:70svh;width:max-content;font-size:13px;color:var(--muted);background:var(--panel);backdrop-filter:blur(10px);padding:7px 12px;border-radius:999px}
+@media(max-width:760px){.chap{min-height:auto;padding-top:52svh;padding-bottom:10svh}.stage{width:100%;height:48svh;bottom:auto}.hint{display:none}.grid dd{font-size:16px}}
+</style>
+<style>
+.band{position:relative;padding:clamp(70px,10vw,130px) max(5vw,16px)}
+.sheet{max-width:1100px;background:var(--panel2);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-radius:28px;padding:clamp(22px,4vw,48px)}
+.sheet h2{font-size:clamp(36px,5vw,56px);max-width:18ch}
+.sheet .sub{color:var(--muted);max-width:62ch;margin:12px 0 28px}
+.rows{display:grid;gap:4px}
+.row{display:grid;grid-template-columns:minmax(120px,190px) minmax(0,1fr) 92px;gap:14px;align-items:center;padding:10px 12px;border-radius:14px;cursor:pointer;border:0;background:transparent;color:inherit;font:inherit;text-align:left;min-height:48px}
+.row:hover,.row:focus-visible{background:var(--faint);outline:none}
+.row .n{font-weight:500}.row .n small{display:block;color:var(--muted);font-weight:400;font-size:12.5px}
+.track{position:relative;height:26px}
+.track .zero{position:absolute;top:0;bottom:0;width:1px;background:var(--ink);opacity:.45}
+.track .bar{position:absolute;top:7px;height:12px;border-radius:6px;transition:width 1.1s cubic-bezier(.2,.7,.2,1),left 1.1s cubic-bezier(.2,.7,.2,1)}
+.track .wh{position:absolute;top:12px;height:2px;background:var(--ink);opacity:.55}
+.track .wh::before,.track .wh::after{content:"";position:absolute;top:-4px;width:1px;height:10px;background:var(--ink)}
+.track .wh::after{right:0}
+.row .v{text-align:right;font-family:var(--serif);font-size:24px;white-space:nowrap}
+.axis{display:grid;grid-template-columns:minmax(120px,190px) minmax(0,1fr) 92px;gap:14px;padding:0 12px;font-size:12px;color:var(--muted)}
+.axis .ticks{height:18px}
+.take{margin:26px 0 0;font-size:17px;max-width:64ch}
+@media(max-width:600px){.row,.axis{grid-template-columns:minmax(0,1fr) 70px}.row .track{grid-column:1/-1;grid-row:2}.axis>span:first-child{display:none}.axis .ticks{grid-column:1/-1}.axis>span:last-child{display:none}.row .v{font-size:20px}}
+</style>
+<style>.scroll{overflow-x:auto}</style>
+<main>
+<section class="hero" id="top" data-stage="hero">
+  <div class="in">
+    <p class="kick"><b>Bird Population Survey Over Time</b> · BMSIT&amp;M CSE</p>
+    <h1 id="h1"><span class="w">Two</span> <span class="w">in</span> <span class="w">three</span> <span class="w">of</span> <span class="w">India’s</span> <span class="w">birds</span> <span class="w">are</span> <span class="w"><em>quietly</em></span> <span class="w">disappearing.</span></h1>
+    <p class="lede">Of the 346 species with a clear long-term trend in the latest State of India’s Birds update, 230 have declined. Follow six of them in 3D, search all 942 in the atlas, then test the method on real eBird checklists.</p>
+    <div class="stats">
+      <div><b class="num">942</b><span>species assessed by SoIB</span></div>
+      <div><b class="num">66%</b><span>long-term decline, of 346 with a clear trend</span></div>
+      <div><b class="num">30%</b><span>declining since 2015, of 332 with a clear trend</span></div>
+      <div><b class="num">107</b><span>species of High Conservation Priority</span></div>
+    </div>
+    <p class="note" style="opacity:0;animation:up .9s 1.6s forwards">Counted by us from SoIB’s latest results table (data to 2025).</p>
+    <div class="cue"><i></i>Scroll to follow the birds</div>
+  </div>
+</section>
+
+<style>
+.alert{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;padding:4px 10px;border-radius:999px;white-space:nowrap}
+.alert.red{background:light-dark(#f6d9d3,#4a1d16);color:light-dark(#8e2b1b,#ffb4a6)}
+.alert.amber{background:light-dark(#f7e6c4,#47360f);color:light-dark(#7a520b,#ffd58a)}
+.local{font-size:14px;color:var(--muted);margin:-14px 0 18px;display:flex;gap:4px 14px;flex-wrap:wrap}
+.local span{white-space:nowrap}
+.plain{font-size:16px;margin:16px 0 0;max-width:46ch}
+.tfig{position:relative;height:150px;margin:14px 0 4px}
+.tfig svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.ka{margin:16px 0 0;padding:12px 14px;border-radius:14px;background:var(--faint);font-size:14.5px}
+.links{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0}
+.links a{font-size:13px;text-decoration:none;padding:7px 12px;border-radius:999px;border:1px solid var(--faint);min-height:34px;display:inline-flex;align-items:center}
+.links a:hover{background:var(--faint)}
+</style>
+<div id="chapters"></div>
+
+<section class="band" id="compare" data-stage="flock">
+  <div class="sheet">
+    <h2>Specialists are falling. Generalists are winning.</h2>
+    <p class="sub">Long-term change in how often each species is reported, with SoIB’s 95% confidence interval. Wetland and open-country birds sit on the left; adaptable, human-tolerant birds on the right. Tap a bird to revisit it.</p>
+    <div class="axis"><span></span><div class="ticks" id="cmpTicks"></div><span></span></div>
+    <div class="rows" id="cmpRows"></div>
+    <p class="take">That split is the report’s own reading: a few generalists such as the peafowl and koel are thriving, while many habitat specialists are in decline.</p>
+  </div>
+</section>
+
+<style>
+.afilters{display:grid;grid-template-columns:minmax(0,2fr) repeat(4,minmax(0,1fr));gap:10px;margin:0 0 14px}
+.afilters input,.afilters select,.abtn{font:inherit;font-size:16px;min-height:44px;border-radius:12px;border:1px solid var(--faint);background:light-dark(#fff,#16212a);color:var(--ink);padding:9px 12px;width:100%}
+.afilters input:focus-visible,.afilters select:focus-visible,.abtn:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.asum{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:center;font-size:14px;color:var(--muted);margin:0 0 10px}
+.asum b{color:var(--ink);font-weight:600}
+.arow{display:grid;grid-template-columns:minmax(150px,1.3fr) minmax(0,1.6fr) 74px minmax(0,1fr) 112px;gap:12px;align-items:center;padding:9px 12px;border-radius:12px;cursor:pointer;border:0;background:transparent;color:inherit;font:inherit;text-align:left;width:100%;min-height:52px;border-top:1px solid var(--faint)}
+.arow:hover,.arow:focus-visible{background:var(--faint);outline:none}
+.arow .n{font-weight:500;line-height:1.25}.arow .n small{display:block;color:var(--muted);font-weight:400;font-size:12.5px;font-style:italic}
+.arow .v{text-align:right;font-family:var(--serif);font-size:22px;white-space:nowrap}
+.arow .track{display:block}
+.pill{font-size:12.5px;padding:3px 9px;border-radius:999px;background:var(--faint);white-space:nowrap;display:inline-block}
+.ahead{display:grid;grid-template-columns:minmax(150px,1.3fr) minmax(0,1.6fr) 74px minmax(0,1fr) 112px;gap:12px;padding:0 12px 6px;font-size:12px;color:var(--muted)}
+.amore{margin:14px auto 0;display:block;max-width:260px}
+.abtn{cursor:pointer;font-weight:500}
+dialog{border:0;border-radius:24px;padding:0;max-width:min(720px,94vw);width:100%;background:var(--panel2);color:var(--ink);backdrop-filter:blur(20px)}
+dialog::backdrop{background:rgba(5,12,18,.45)}
+.dlg{padding:clamp(20px,4vw,34px)}
+.dlg h3{font-size:40px}
+.dlg .x{float:right;font:inherit;font-size:22px;border:0;background:var(--faint);color:var(--ink);width:44px;height:44px;border-radius:50%;cursor:pointer}
+@media(max-width:760px){.afilters{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.afilters input{grid-column:1/-1}
+ .arow,.ahead{grid-template-columns:minmax(0,1fr) 70px}.arow .tr,.ahead .tr{grid-column:1/-1;grid-row:2}.arow .c,.arow .b,.ahead .c,.ahead .b{display:none}}
+</style>
+<section class="band" id="atlas" data-stage="far">
+  <div class="sheet">
+    <h2>Every species, every state.</h2>
+    <p class="sub">All species SoIB assessed, with long-term change and its 95% interval. Coloured bars are clear trends; grey bars are trends SoIB could not confirm. Pick a state to see its own results. Tap any bird for its yearly trend.</p>
+    <div class="afilters">
+      <input id="aq" type="search" placeholder="Search a bird, e.g. sparrow or Passer" aria-label="Search species">
+      <select id="ast" aria-label="Region"><option value="">All India</option></select>
+      <select id="ahab" aria-label="Habitat"><option value="">Any habitat</option></select>
+      <select id="atr" aria-label="Trend"><option value="">Any trend</option><option value="dec">Declining</option><option value="inc">Increasing</option><option value="sta">Stable</option><option value="unc">Unclear / no data</option></select>
+      <select id="aso" aria-label="Sort"><option value="dec">Biggest decline</option><option value="inc">Biggest increase</option><option value="pri">Priority</option><option value="az">A–Z</option></select>
+    </div>
+    <div class="asum" id="asum">Loading the atlas…</div>
+    <div class="ahead"><span>Species</span><span class="tr">Long-term change (pre-2000 → now)</span><span style="text-align:right">Change</span><span class="c">Since 2015</span><span class="b">Alert</span></div>
+    <div id="arows"></div>
+    <button class="abtn amore" id="amore" hidden>Show more</button>
+    <div class="links" style="justify-content:flex-end"><button class="abtn" id="acopy" style="width:auto">Copy this list as CSV</button></div>
+    <p class="note">Alerts follow the UK BirdTrends idea: red for a long-term fall above 50%, amber above 25%. The thresholds are BTO’s; applying them to SoIB numbers is our choice.</p>
+  </div>
+</section>
+<dialog id="dlg"><div class="dlg" id="dlgIn"></div></dialog>
+
+<style>
+.tool{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:clamp(18px,3vw,36px);margin-top:8px}
+.ctl{display:grid;gap:14px;align-content:start}
+.ctl label{font-size:13px;color:var(--muted);display:grid;gap:6px}
+.ctl select,.ctl button,.ctl input[type=search],.file{font:inherit;font-size:16px;min-height:44px;border-radius:12px;border:1px solid var(--faint);background:light-dark(#fff,#16212a);color:var(--ink);padding:9px 12px;width:100%}
+.ctl .chk{display:flex;gap:10px;align-items:flex-start;font-size:14px;color:var(--ink);line-height:1.35}
+.ctl .chk input{width:20px;height:20px;margin:1px 0 0;flex:none;accent-color:var(--acc)}
+.ctl button{cursor:pointer;font-weight:500}
+.ctl button.pri{background:var(--ink);color:light-dark(#f4f7f8,#0d161c);border-color:transparent}
+.ctl button:focus-visible,.ctl select:focus-visible,.ctl input:focus-visible,.file:focus-within{outline:2px solid var(--acc);outline-offset:2px}
+.file{display:flex;align-items:center;justify-content:center;text-align:center;cursor:pointer;border-style:dashed;min-height:84px;font-size:14px;color:var(--muted);line-height:1.35}
+.file input{position:absolute;opacity:0;width:1px;height:1px}
+.out .fig{position:relative;height:300px}
+.out .fig svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.verdict{display:flex;flex-wrap:wrap;gap:10px 26px;align-items:baseline;margin:0 0 10px}
+.verdict b{font-family:var(--serif);font-weight:400;font-size:40px;line-height:1}
+.verdict span{font-size:14px;color:var(--muted)}
+.note{font-size:13px;color:var(--muted);margin:10px 0 0}
+.empty{display:grid;place-items:center;min-height:300px;border:1px dashed var(--faint);border-radius:18px;color:var(--muted);text-align:center;padding:20px;font-size:15px}
+.badge{display:inline-block;font-size:12px;padding:3px 9px;border-radius:999px;background:var(--faint);color:var(--ink);margin-left:8px;vertical-align:middle}
+.tbl{width:100%;border-collapse:collapse;font-size:14px;margin:16px 0 0}
+.tbl th{text-align:left;font-weight:500;color:var(--muted);font-size:12.5px;padding:6px 8px;border-bottom:1px solid var(--faint)}
+.tbl td{padding:8px;border-bottom:1px solid var(--faint);vertical-align:top}
+.tbl td.r,.tbl th.r{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.campus{margin:0 0 18px;padding:14px 16px;border-radius:16px;background:var(--faint);font-size:15px}
+.prog{height:4px;border-radius:2px;background:var(--faint);overflow:hidden;margin:8px 0 0}
+.prog i{display:block;height:100%;background:var(--acc);width:0;transition:width .2s}
+details{margin-top:26px;font-size:14px;color:var(--muted)}
+details summary{cursor:pointer;color:var(--ink);font-weight:500;min-height:32px}
+@media(max-width:760px){.tool{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band" id="explore" data-stage="far">
+  <div class="sheet">
+    <h2>Run the method yourself.</h2>
+    <p class="sub">Load an eBird export. The explorer follows a simplified version of the SoIB approach: keep only complete, reasonable-effort checklists; correct for how long each list is; sample one list per 25 km cell per month so busy spots don’t dominate; and repeat that 100 times to get an uncertainty range. Each step is shown separately so you can see what it changes.</p>
+    <p class="campus"><b>Campus mode.</b> The Campus Bird Count runs 12–15 February 2027 as part of the Great Backyard Bird Count. Type your campus name in “Location contains” to analyse only your campus checklists. Details at <a href="https://birdcount.in/">birdcount.in</a>.</p>
+    <div class="tool">
+      <div class="ctl">
+        <label class="file" for="csv">Drop an eBird CSV / TXT here<br>or tap to choose a file<input type="file" id="csv" accept=".csv,.txt,.tsv"></label>
+        <button class="pri" id="demo">Load simulated sample</button>
+        <label>Species<select id="spSel"></select></label>
+        <label>Region<select id="rgSel"></select></label>
+        <label>Location contains<input type="search" id="locQ" placeholder="e.g. BMS Institute"></label>
+        <label class="chk"><input type="checkbox" id="effort" checked><span>Effort filter: 3–360 min, ≤10 km, ≤10 observers, ≤20 km/h</span></label>
+        <button id="valid">Validate against SoIB</button>
+        <button id="copy">Copy results as CSV</button>
+      </div>
+      <div class="out" id="out"><div class="empty">Load a file or the simulated sample to see a trend.</div></div>
+    </div>
+    <div id="vout"></div>
+    <details><summary>Which files work?</summary>
+      <p>eBird Basic Dataset (tab-separated, requested from eBird) or the “Download My Data” CSV from your eBird account. The explorer reads columns such as <i>Common Name</i>, <i>Observation Date / Date</i>, <i>Sampling Event Identifier / Submission ID</i>, <i>State</i>, <i>All Species Reported</i>, <i>Duration</i>, <i>Distance</i>, <i>Number of Observers</i>, <i>Latitude</i>, <i>Longitude</i> and <i>Locality</i>. Missing columns simply switch the matching step off. Everything runs in your browser; nothing is uploaded, and no raw records are shown.</p>
+    </details>
+  </div>
+</section>
+
+<style>
+.steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;background:var(--faint);border-radius:20px;overflow:hidden;margin-top:10px}
+.steps div{background:var(--panel2);padding:20px}
+.steps h3{font-size:26px;margin:0 0 8px}
+.steps p{margin:0;font-size:15px;color:var(--muted)}
+.lims{margin:22px 0 0;padding-left:18px;max-width:72ch}
+.lims li{margin:6px 0}
+.cite{margin:18px 0 0;padding:14px 16px;border-radius:14px;background:var(--faint);font-size:14px;display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap}
+.cite p{margin:0;flex:1 1 320px}
+footer{position:relative;z-index:1;padding:0 max(5vw,16px) 60px}
+footer .sheet{font-size:14px;color:var(--muted)}
+footer h3{font-size:30px;color:var(--ink);margin-bottom:8px}
+footer ol{padding-left:18px;margin:10px 0 0}
+footer li{margin:4px 0}
+@media(max-width:760px){.steps{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band" id="method" data-stage="far">
+  <div class="sheet">
+    <h2>How a sighting becomes a trend.</h2>
+    <p class="sub">Raw counts mislead, because more birdwatchers means more sightings. So the unit is the checklist, not the bird.</p>
+    <div class="steps">
+      <div><h3>Filter</h3><p>Complete checklists only, with sensible effort, following the eBird best-practice guide and SoIB’s filters.</p></div>
+      <div><h3>Correct</h3><p>Longer lists find more species. A model with list length (not counting the species itself) as a covariate, with a cloglog link as in SoIB, takes that out.</p></div>
+      <div><h3>Subsample</h3><p>One checklist per 25 km cell per month, drawn 100 times, so busy hotspots don’t dominate and we get a 95% range.</p></div>
+      <div><h3>Check</h3><p>Drop each year in turn, compare direction with SoIB, and label the result with SoIB’s thresholds.</p></div>
+    </div>
+    <ul class="lims">
+      <li><b>Reporting frequency is not population size.</b> It tracks how often a bird is reported, not how many there are.</li>
+      <li>Trends from reporting rates can understate real change and work best for common, widespread birds (Boersch-Supan et al. 2019).</li>
+      <li>Nothing here is mapped finer than state level, which protects sensitive species, as eBird does.</li>
+      <li>SoIB numbers are shown as published. Our explorer is a teaching tool, not a replacement for SoIB’s full model.</li>
+    </ul>
+    <div class="cite"><p id="citeTxt">Banerjee, D. &amp; Swain, S. (2026). Bird Trend Explorer: bird population change in India from citizen-science data. BMS Institute of Technology &amp; Management. Data: SoIB Partnership, State of India’s Birds (latest update, data to 2025), MIT licence.</p><button class="abtn" id="citeBtn" style="width:auto">Copy citation</button></div>
+  </div>
+</section>
+</main>
+<footer>
+  <div class="sheet">
+    <h3>Bird Population Survey Over Time</h3>
+    <p>Debangshu Banerjee (1BY24CS068) · Swabhiman Swain (1TE24CS293) — Department of CSE, BMS Institute of Technology &amp; Management, 2026–27. 3D birds modelled, coloured and animated procedurally in Blender for this project; they are illustrations, not scans. Local names are common names and vary by region.</p>
+    <p>Trend data © The SoIB Partnership, released under the MIT licence (github.com/stateofindiasbirds/soib_2023). This site shows SoIB results and derived summaries only.</p>
+    <ol id="refs"></ol>
+  </div>
+</footer>
+
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script>
+{
+/* ------------------------------------------------------------------ six featured species (SoIB latest update, injected at build) */
+const D6={"compea":{"c":"compea","n":"Indian Peafowl","s":"Pavo cristatus","f":"Pheasants, Grouse, and Allies","h":"Non-specialized","m":"Resident","e":"Indian Subcontinent","iu":"Least Concern","w":"Schedule-I","p":"Low","lts":"Rapid Increase","cs":"Rapid Increase","rs":"Very Large","lt":[179.0,161.0,197.9],"ca":[11.9,10.29,13.51],"rg":2022607.0,"o":["Rapid Increase","Rapid Increase","Low"],"y":[[1992,100.0,100.0,100.0],[2003,112.0,102.4,122.7],[2009,154.0,141.4,167.5],[2012,171.0,156.4,187.1],[2013,151.3,138.5,163.5],[2014,163.4,152.5,175.0],[2015,168.1,156.9,179.9],[2016,178.6,166.9,190.8],[2017,198.6,185.8,212.7],[2018,200.6,187.0,214.7],[2019,226.9,212.6,242.4],[2020,228.7,213.8,243.7],[2021,259.8,243.5,277.4],[2022,263.2,245.8,280.7],[2023,268.2,250.3,286.0],[2024,275.2,257.4,293.8],[2025,279.0,261.0,297.9]],"pj":[[2015,100.0],[2016,106.2],[2017,118.1],[2018,119.2],[2019,135.0],[2020,136.0],[2021,154.5],[2022,156.4],[2023,159.5],[2024,163.9],[2025,166.1],[2026,186.8],[2027,197.0],[2028,207.8],[2029,219.1],[2030,231.1],[2031,243.7],[2032,257.0],[2033,271.0]],"ka":["Insufficient Data",null,null,null,"Trend Inconclusive",60.27,50.52,70.03,"Low"]},"asikoe2":{"c":"asikoe2","n":"Asian Koel","s":"Eudynamys scolopaceus","f":"Cuckoos","h":"Non-specialized","m":"Resident","e":"Non-endemic","iu":"Least Concern","w":"Schedule-II","p":"Low","lts":"Rapid Increase","cs":"Stable","rs":"Very Large","lt":[85.6,76.1,95.8],"ca":[1.95,-0.06,3.95],"rg":2521121.0,"o":["Rapid Increase","Increase","Low"],"y":[[1992,100.0,100.0,100.0],[2003,122.1,113.9,130.5],[2009,118.4,110.2,127.1],[2012,116.9,108.9,125.6],[2013,152.1,142.9,161.9],[2014,154.1,145.7,162.8],[2015,165.4,156.5,174.4],[2016,153.9,146.0,162.2],[2017,178.8,169.7,188.3],[2018,179.3,170.3,189.1],[2019,189.8,180.5,200.4],[2020,197.4,187.6,208.3],[2021,188.9,179.6,199.0],[2022,175.1,165.9,184.8],[2023,180.7,171.4,190.5],[2024,182.9,173.8,192.8],[2025,185.6,176.1,195.8]],"pj":[[2015,100.0],[2016,92.9],[2017,108.1],[2018,108.4],[2019,114.8],[2020,119.3],[2021,114.2],[2022,105.9],[2023,109.2],[2024,110.5],[2025,112.2],[2026,116.1],[2027,117.4],[2028,118.8],[2029,120.1],[2030,121.5],[2031,122.9],[2032,124.3],[2033,125.7]],"ka":["Stable",1.8,-9.4,15.8,"Stable",-1.2,-2.52,0.11,"Low"]},"grefla3":{"c":"grefla3","n":"Greater Flamingo","s":"Phoenicopterus roseus","f":"Flamingos","h":"Wetland","m":"Within-India Migrant","e":"Non-endemic","iu":"Least Concern","w":"Schedule-II","p":"Moderate","lts":"Rapid Decline","cs":"Trend Inconclusive","rs":"Large","lt":[-81.4,-83.2,-79.1],"ca":[-6.47,-11.68,-1.26],"rg":269279.0,"o":["Rapid Decline","Rapid Decline","High"],"y":[[1992,100.0,100.0,100.0],[2003,115.7,99.7,133.9],[2009,90.9,79.5,107.0],[2012,94.3,81.3,108.9],[2013,84.4,72.1,99.2],[2014,116.8,104.3,133.5],[2015,78.3,70.2,88.5],[2016,95.1,85.0,106.2],[2017,49.5,44.4,56.1],[2018,136.3,123.2,152.3],[2019,91.1,81.7,101.7],[2020,31.9,28.8,36.2],[2021,59.3,53.5,66.3],[2022,39.1,35.1,43.8],[2023,52.1,46.8,58.5],[2024,46.7,42.0,52.3],[2025,18.6,16.8,20.9]],"pj":[[2015,100.0],[2016,121.2],[2017,63.1],[2018,173.8],[2019,116.0],[2020,40.8],[2021,75.6],[2022,49.8],[2023,66.4],[2024,59.6],[2025,23.7],[2026,35.2],[2027,31.3],[2028,27.9],[2029,24.8],[2030,22.1],[2031,19.7],[2032,17.5],[2033,15.6]],"ka":null},"blakit1":{"c":"blakit1","n":"Black Kite","s":"Milvus migrans","f":"Hawks, Eagles, and Kites","h":"Non-specialized","m":"Resident & Winter Migrant","e":"Non-endemic","iu":"Least Concern","w":"Schedule-II","p":"Moderate","lts":"Trend Inconclusive","cs":"Decline","rs":"Very Large","lt":[-10.0,-14.1,-5.6],"ca":[-1.93,-2.46,-1.4],"rg":1902734.0,"o":["Stable","Trend Inconclusive","Low"],"y":[[1992,100.0,100.0,100.0],[2003,98.2,91.6,105.2],[2009,90.0,83.7,96.2],[2012,81.1,75.5,87.4],[2013,99.6,92.8,106.0],[2014,107.1,101.7,113.0],[2015,111.9,106.0,117.6],[2016,99.9,94.9,105.0],[2017,100.3,95.6,105.3],[2018,100.4,95.5,105.4],[2019,97.7,93.0,102.5],[2020,96.2,91.6,100.8],[2021,94.0,89.5,98.6],[2022,92.4,87.9,96.8],[2023,89.7,85.6,94.1],[2024,87.3,83.0,91.6],[2025,90.0,85.9,94.4]],"pj":[[2015,100.0],[2016,89.4],[2017,89.7],[2018,89.7],[2019,87.3],[2020,86.0],[2021,84.0],[2022,82.6],[2023,80.2],[2024,78.0],[2025,80.4],[2026,76.3],[2027,74.8],[2028,73.3],[2029,71.9],[2030,70.5],[2031,69.1],[2032,67.7],[2033,66.4]],"ka":["Trend Inconclusive",17.2,-4.4,49.1,"Decline",-2.81,-4.03,-1.59,"Moderate"]},"indrol2":{"c":"indrol2","n":"Indian Roller","s":"Coracias benghalensis","f":"Rollers","h":"Open Habitat","m":"Resident","e":"Non-endemic","iu":"Near Threatened","w":"Schedule-II","p":"Moderate","lts":"Rapid Decline","cs":"Decline","rs":"Very Large","lt":[-54.8,-56.7,-52.9],"ca":[-3.35,-4.11,-2.58],"rg":2346780.0,"o":["Decline","Decline","Moderate"],"y":[[1992,100.0,100.0,100.0],[2003,101.0,95.6,106.8],[2009,97.4,92.1,103.0],[2012,98.5,93.1,104.2],[2013,88.8,84.2,93.8],[2014,88.8,84.7,92.9],[2015,81.9,78.4,85.6],[2016,78.0,74.6,81.3],[2017,66.4,63.5,69.2],[2018,72.5,69.4,75.5],[2019,62.1,59.5,64.7],[2020,69.2,66.3,72.0],[2021,63.7,61.1,66.3],[2022,59.4,56.9,61.8],[2023,54.9,52.7,57.2],[2024,46.7,44.7,48.6],[2025,45.2,43.3,47.1]],"pj":[[2015,100.0],[2016,95.0],[2017,81.1],[2018,88.5],[2019,75.8],[2020,84.4],[2021,77.7],[2022,72.5],[2023,67.0],[2024,56.9],[2025,55.2],[2026,55.2],[2027,52.2],[2028,49.5],[2029,46.9],[2030,44.4],[2031,42.1],[2032,39.8],[2033,37.7]],"ka":["Decline",-40.9,-50.5,-27.1,"Decline",-4.54,-6.73,-2.34,"Moderate"]},"houspa":{"c":"houspa","n":"House Sparrow","s":"Passer domesticus","f":"Old World Sparrows","h":"Non-specialized","m":"Resident & Winter Migrant","e":"Non-endemic","iu":"Least Concern","w":"Schedule-II","p":"Moderate","lts":"Trend Inconclusive","cs":"Decline","rs":"Very Large","lt":[-10.2,-13.5,-7.0],"ca":[-3.61,-4.74,-2.48],"rg":2357072.0,"o":["Trend Inconclusive","Decline","Moderate"],"y":[[1992,100.0,100.0,100.0],[2003,89.5,84.8,94.6],[2009,84.7,80.6,89.3],[2012,92.5,87.8,97.3],[2013,109.6,104.4,114.5],[2014,117.1,112.5,122.3],[2015,119.9,115.5,125.1],[2016,115.0,110.8,119.6],[2017,110.1,105.9,114.2],[2018,109.3,105.1,113.4],[2019,119.8,115.4,124.4],[2020,109.0,105.0,113.1],[2021,97.4,94.1,101.2],[2022,90.7,87.4,94.2],[2023,86.2,82.9,89.4],[2024,86.3,83.1,89.6],[2025,89.8,86.5,93.0]],"pj":[[2015,100.0],[2016,95.9],[2017,91.7],[2018,91.1],[2019,99.8],[2020,90.9],[2021,81.2],[2022,75.6],[2023,71.8],[2024,72.0],[2025,74.8],[2026,68.8],[2027,66.4],[2028,64.1],[2029,61.9],[2030,59.7],[2031,57.6],[2032,55.6],[2033,53.7]],"ka":["Decline",-43.3,-50.8,-34.1,"Decline",-2.71,-3.97,-1.45,"Moderate"]}};
+const META=[
+ {k:'flamingo',c:'grefla3',id:'greater-flamingo',acc:'#d9536e',sky:['#b7a6c6','#f7d6c8'],names:[['Hindi','राजहंस'],['Kannada','ರಾಜಹಂಸ']]},
+ {k:'roller',c:'indrol2',id:'indian-roller',acc:'#2a7fc0',sky:['#8fb9d1','#f2d6b4'],names:[['Hindi','नीलकंठ'],['Kannada','ನೀಲಕಂಠ'],['Bengali','নীলকণ্ঠ']]},
+ {k:'sparrow',c:'houspa',id:'house-sparrow',acc:'#9a5a2c',sky:['#a8bcc6','#efe1c6'],names:[['Hindi','गौरैया'],['Kannada','ಗುಬ್ಬಚ್ಚಿ'],['Bengali','চড়ুই']]},
+ {k:'kite',c:'blakit1',id:'black-kite',acc:'#6b4a2f',sky:['#7fa3bf','#dfe6e4'],names:[['Hindi','चील'],['Kannada','ಹದ್ದು'],['Bengali','ভুবন চিল']]},
+ {k:'koel',c:'asikoe2',id:'asian-koel',acc:'#3b4f7a',sky:['#8aa8a4','#e8e3c6'],names:[['Hindi','कोयल'],['Kannada','ಕೋಗಿಲೆ'],['Bengali','কোকিল']]},
+ {k:'peafowl',c:'compea',id:'indian-peafowl',acc:'#1d5fb8',sky:['#6f90aa','#f3c98b'],names:[['Hindi','मोर'],['Kannada','ನವಿಲು'],['Bengali','ময়ূর']]}
+];
+const SP=META.map(m=>{const d=D6[m.c];return Object.assign({},m,{name:d.n,sci:d.s,hab:d.h,mig:d.m,lt:d.lt[0],ltci:[d.lt[1],d.lt[2]],ltc:d.lts,ca:d.ca[0],caci:[d.ca[1],d.ca[2]],cac:d.cs,range:d.rg,rangec:d.rs,pri:d.p,iucn:d.iu,wpa:d.w,old:d.o,y:d.y,pj:d.pj,ka:d.ka})});
+const REFS=[
+ ['SoIB Partnership. State of India’s Birds: results tables and analysis code (latest update, data to 2025). MIT licence.','https://github.com/stateofindiasbirds/soib_2023'],
+ ['SoIB Partnership (2023). State of India’s Birds 2023: Range, trends and conservation status.','https://stateofindiasbirds.in/'],
+ ['Viswanathan, A. et al. (2025). State of India’s Birds 2023: a framework to leverage semi-structured citizen science. Ecosphere 16(7), e70290.','https://doi.org/10.1002/ecs2.70290'],
+ ['Johnston, A. et al. (2021). Analytical guidelines to increase the value of community science data. Diversity and Distributions 27(7), 1265–1277.','https://doi.org/10.1111/ddi.13271'],
+ ['Boersch-Supan, P.H., Trask, A.E. & Baillie, S.R. (2019). Robustness of simple avian population trend models for semi-structured citizen science data is species-dependent. Biological Conservation 240, 108286.','https://doi.org/10.1016/j.biocon.2019.108286'],
+ ['Sullivan, B.L. et al. (2009). eBird: a citizen-based bird observation network. Biological Conservation 142, 2282–2292.','https://ebird.org/about'],
+ ['BTO BirdTrends: alert thresholds for population declines.','https://www.bto.org/our-science/publications/birdtrends']
+];
+window.__SP=SP;
+
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmtP=v=>v==null||isNaN(v)?'—':(v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(Math.abs(v)>=10?0:1)+'%';
+const fmtN=n=>n==null?'—':Math.round(n).toLocaleString('en-IN');
+const LO=-100,HI=200,pos=v=>((Math.max(LO,Math.min(HI,v))-LO)/(HI-LO)*100);
+const col=v=>v<0?'var(--dec)':'var(--inc)';
+const catCol=c=>/decline/i.test(c||'')?'var(--dec)':/increase/i.test(c||'')?'var(--inc)':'var(--muted)';
+const clear=c=>/decline|increase|stable/i.test(c||'');
+const tickHtml=()=>[-100,-50,0,100,200].map(t=>`<span style="left:${pos(t)}%">${t>0?'+':''}${t}%</span>`).join('');
+const alertOf=lt=>lt==null?'':lt<=-50?'<span class="alert red">Red alert</span>':lt<=-25?'<span class="alert amber">Amber alert</span>':'';
+const low=s=>String(s||'').toLowerCase();
+function plain(s){
+  const L=s.ltc,C=s.cac;let a='';
+  if(/rapid decline/i.test(L))a=`Reported far less often than before 2000 — down about ${Math.round(-s.lt)}%.`;
+  else if(/decline/i.test(L))a=`Reported clearly less often than before 2000 — down about ${Math.round(-s.lt)}%.`;
+  else if(/increase/i.test(L))a=`Reported much more often than before 2000 — up about ${Math.round(s.lt)}%.`;
+  else if(/stable/i.test(L))a='Reported about as often as before 2000.';
+  else a='The long-term picture is not clear enough to call.';
+  let b='';
+  if(/decline/i.test(C))b=` It is still falling, by roughly ${Math.abs(s.ca).toFixed(1)}% a year since 2015.`;
+  else if(/increase/i.test(C))b=` It is still rising, by roughly ${Math.abs(s.ca).toFixed(1)}% a year since 2015.`;
+  else if(/stable/i.test(C))b=' Since 2015 it has held steady.';
+  else b=' Since 2015 the direction is unclear.';
+  return a+b}
+/* yearly index chart (pre-2000 = 100), SoIB projection dashed */
+function trendSVG(svg,y,pj,accent){
+  const W=svg.clientWidth,H=svg.clientHeight;if(!W||!y||!y.length){svg.innerHTML='';return}
+  const pl=34,pr=12,pt=8,pb=22,iw=W-pl-pr,ih=H-pt-pb;
+  const base15=(y.find(r=>r[0]===2015)||[0,100])[1];
+  const pr2=(pj||[]).filter(r=>r[0]>=2025).map(r=>[r[0],r[1]*base15/100]);
+  const x0=1992,x1=pr2.length?2033:2025,xs=v=>pl+(v-x0)/(x1-x0)*iw;
+  const all=y.flatMap(r=>[r[2]??r[1],r[3]??r[1]]).concat(pr2.map(r=>r[1]),[100]);
+  const mx=Math.max(...all)*1.08,mn=Math.min(0,Math.min(...all)*0.9),ys=v=>pt+ih*(1-(v-mn)/(mx-mn));
+  let g='';
+  [0,100,Math.round(mx/50)*50].filter((v,i,a)=>a.indexOf(v)===i&&v<=mx).forEach(v=>{g+=`<line x1="${pl}" x2="${W-pr}" y1="${ys(v)}" y2="${ys(v)}" stroke="currentColor" opacity="${v===100?.35:.12}" ${v===100?'stroke-dasharray="3 3"':''}/><text x="${pl-6}" y="${ys(v)+4}" text-anchor="end" font-size="11" fill="currentColor" opacity=".6">${v}</text>`});
+  const ok=y.filter(r=>r[2]!=null&&r[3]!=null);
+  if(ok.length)g+=`<polygon points="${ok.map(r=>xs(r[0])+','+ys(r[3])).join(' ')} ${ok.slice().reverse().map(r=>xs(r[0])+','+ys(r[2])).join(' ')}" fill="${accent}" opacity=".18"/>`;
+  g+=`<polyline points="${y.map(r=>xs(r[0])+','+ys(r[1])).join(' ')}" fill="none" stroke="${accent}" stroke-width="2.5" stroke-linejoin="round"/>`;
+  if(pr2.length)g+=`<polyline points="${pr2.map(r=>xs(r[0])+','+ys(r[1])).join(' ')}" fill="none" stroke="${accent}" stroke-width="2" stroke-dasharray="5 5" opacity=".8"/>`;
+  [1992,2015,2025].concat(pr2.length?[2033]:[]).forEach(v=>{g+=`<text x="${xs(v)}" y="${H-4}" text-anchor="middle" font-size="11" fill="currentColor" opacity=".6">${v===1992?'pre-2000':v}</text>`});
+  svg.innerHTML=g;svg.style.color='var(--ink)'}
+
+/* chapters */
+document.getElementById('chapters').innerHTML=SP.map((s,i)=>{
+  const definite=clear(s.cac);
+  const p25=(s.pj||[]).find(r=>r[0]===2025),p33=(s.pj||[]).find(r=>r[0]===2033);
+  const proj=p25&&p33?(p33[1]/p25[1]-1)*100:null;
+  const ka=s.ka;
+  const oldTxt=s.old&&s.old[0]&&s.old[0]!==s.ltc?` In SoIB 2023 its long-term trend was “${esc(s.old[0])}”.`:'';
+  return `<section class="chap" id="${s.id}" data-stage="${s.k}" style="--acc:${s.acc}">
+  <div class="stage" data-k="${s.k}" aria-label="Drag to turn the ${esc(s.name)}"></div>
+  <article class="page">
+    <div class="tag"><span>${esc(s.hab)}</span><span>${esc(s.mig)}</span><span>Species ${i+1} of 6</span> ${alertOf(s.lt)}</div>
+    <h2>${esc(s.name)}</h2>
+    <p class="sci">${esc(s.sci)}</p>
+    <p class="local">${s.names.map(n=>`<span>${esc(n[0])}: <b lang="${n[0]==='Hindi'?'hi':n[0]==='Kannada'?'kn':'bn'}">${esc(n[1])}</b></span>`).join('')}</p>
+    <div class="big"><b class="num" data-to="${s.lt}" style="color:${clear(s.ltc)?col(s.lt):'var(--muted)'}">0%</b><span>change in reporting frequency, pre-2000 to 2025</span></div>
+    <div class="cat" style="color:${catCol(s.ltc)}">${esc(s.ltc)} over the long term</div>
+    <div class="tfig"><svg class="tsvg" data-c="${s.c}" role="img" aria-label="Yearly trend of ${esc(s.name)}"></svg></div>
+    <p class="note" style="margin:0">Index, pre-2000 = 100. Shaded: 95% interval. Dashed: SoIB’s projection if the current trend continues.</p>
+    <p class="plain">${esc(plain(s))}</p>
+    <dl class="grid">
+      <div><dt>Current annual trend</dt><dd class="num" style="color:${catCol(s.cac)}">${fmtP(s.ca)} a year<small>${esc(s.cac)} · CI ${s.caci[0]} to ${s.caci[1]}</small></dd></div>
+      <div><dt>Long-term 95% CI</dt><dd class="num">${s.ltci[0]}% to ${s.ltci[1]}%<small>uncertainty around the estimate</small></dd></div>
+      <div><dt>Range in India</dt><dd class="num">${fmtN(s.range)} km²<small>${esc(s.rangec)}</small></dd></div>
+      <div><dt>Conservation priority</dt><dd>${esc(s.pri)}<small>IUCN: ${esc(s.iucn)} · WPA ${esc(s.wpa)}</small></dd></div>
+    </dl>
+    ${definite&&proj!=null?`<p class="proj">SoIB’s projection, 2025 → 2033: <b class="num" style="color:${col(proj)}">${fmtP(proj)}</b><br><small style="color:var(--muted)">If the current annual trend continues.</small></p>`:`<p class="proj">The current trend is not clear enough to project forward.</p>`}
+    <p class="ka">${ka?`<b>In Karnataka:</b> long-term ${esc(ka[0]).toLowerCase()}${ka[1]!=null?` (${fmtP(ka[1])})`:''}; since 2015 ${esc(ka[4]).toLowerCase()}${ka[5]!=null?` (${fmtP(ka[5])} a year)`:''}.`:`<b>In Karnataka:</b> too few checklists for a state trend.`}</p>
+    <div class="links"><a href="https://stateofindiasbirds.in/species/${s.c}/">SoIB factsheet</a><a href="https://ebird.org/species/${s.c}">eBird species page</a><a href="https://xeno-canto.org/explore?query=${encodeURIComponent(s.sci)}">Hear its call (xeno-canto)</a></div>
+    <p class="src">Source: SoIB latest update (data to 2025).${oldTxt}</p>
+  </article>
+  <div class="hint">Drag the bird to turn it</div>
+</section>`}).join('');
+const drawSix=()=>document.querySelectorAll('.tsvg').forEach(svg=>{const s=SP.find(x=>x.c===svg.dataset.c);trendSVG(svg,s.y,clear(s.cac)?s.pj:null,s.acc)});
+const roSix=new ResizeObserver(drawSix);document.querySelectorAll('.tfig').forEach(f=>roSix.observe(f));
+
+document.getElementById('idx').innerHTML=`<a href="#top" data-for="hero" class="on">Overview</a>`+SP.map(s=>`<a href="#${s.id}" data-for="${s.k}">${esc(s.name.split(' ').pop())}</a>`).join('')+`<a href="#compare" data-for="flock">Compare</a><a href="#atlas" data-for="atlas">Atlas</a><a href="#explore" data-for="far">Explore</a><button id="lite" style="font:inherit;font-size:13px;border:0;background:transparent;color:var(--muted);padding:7px 11px;border-radius:999px;cursor:pointer;min-height:32px"></button>`;
+document.getElementById('refs').innerHTML=REFS.map(r=>`<li>${esc(r[0])} <a href="${r[1]}">${esc(r[1].replace(/^https?:\/\//,''))}</a></li>`).join('');
+
+/* lite mode */
+const liteBtn=document.getElementById('lite');
+let lite=false;try{lite=localStorage.getItem('bte-lite')==='1'}catch(_){}
+if(navigator.connection&&navigator.connection.saveData)lite=true;
+window.__lite=lite;
+const setLite=v=>{window.__lite=v;liteBtn.textContent=v?'3D off':'3D on';liteBtn.setAttribute('aria-pressed',String(!v));document.getElementById('sky').style.display=v?'none':'';try{localStorage.setItem('bte-lite',v?'1':'0')}catch(_){}window.__onLite&&window.__onLite(v)};
+liteBtn.addEventListener('click',()=>setLite(!window.__lite));setLite(lite);
+
+/* compare */
+document.getElementById('cmpTicks').innerHTML=tickHtml();
+const cmpRows=document.getElementById('cmpRows');
+cmpRows.innerHTML=[...SP].sort((a,b)=>a.lt-b.lt).map(s=>`<button class="row" data-go="${s.id}"><span class="n">${esc(s.name)}<small>${esc(s.ltc)}</small></span><span class="track"><span class="zero" style="left:${pos(0)}%"></span><span class="wh" style="left:${pos(s.ltci[0])}%;width:${pos(s.ltci[1])-pos(s.ltci[0])}%"></span><span class="bar" data-v="${s.lt}" style="left:${pos(0)}%;width:0;background:${clear(s.ltc)?col(s.lt):'var(--muted)'}"></span></span><span class="v num" style="color:${clear(s.ltc)?col(s.lt):'var(--muted)'}">${fmtP(s.lt)}</span></button>`).join('');
+cmpRows.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b)document.getElementById(b.dataset.go).scrollIntoView({behavior:'smooth'})});
+
+/* reveal + counters */
+const animNum=(el)=>{const to=+el.dataset.to,t0=performance.now(),d=1300;const f=t=>{const p=Math.min(1,(t-t0)/d),e=1-Math.pow(1-p,3);el.textContent=fmtP(to*e);if(p<1)requestAnimationFrame(f)};requestAnimationFrame(f)};
+const io=new IntersectionObserver(es=>es.forEach(en=>{if(!en.isIntersecting)return;const c=en.target;if(c.classList.contains('in'))return;c.classList.add('in');
+  c.querySelectorAll('[data-to]').forEach(animNum);
+  c.querySelectorAll('.bar').forEach(b=>{const v=+b.dataset.v;setTimeout(()=>{b.style.left=pos(Math.min(0,v))+'%';b.style.width=Math.abs(pos(v)-pos(0))+'%'},150)});
+}),{threshold:.18});
+document.querySelectorAll('.chap,#compare').forEach(c=>io.observe(c));
+
+/* active stage */
+const navLinks=[...document.querySelectorAll('#idx a')];
+const stageIO=new IntersectionObserver(es=>es.forEach(en=>{if(en.isIntersecting){const s=en.target.dataset.stage,id=en.target.id;window.__setStage&&window.__setStage(s);window.__stage=s;navLinks.forEach(a=>a.classList.toggle('on',a.dataset.for===s&&s!=='far'||(id==='atlas'&&a.dataset.for==='atlas')||((id==='explore'||id==='method')&&a.dataset.for==='far')))}}),{rootMargin:'-48% 0px -48% 0px'});
+document.querySelectorAll('[data-stage]').forEach(s=>stageIO.observe(s));
+window.__stage='hero';
+
+/* drag to turn */
+document.querySelectorAll('.stage').forEach(st=>{let down=false,x0=0;
+  st.addEventListener('pointerdown',e=>{down=true;x0=e.clientX;st.setPointerCapture(e.pointerId)});
+  st.addEventListener('pointermove',e=>{if(!down)return;window.__drag=(window.__drag||0)+(e.clientX-x0)*0.012;x0=e.clientX});
+  const up=()=>{down=false};st.addEventListener('pointerup',up);st.addEventListener('pointercancel',up)});
+
+/* citation */
+document.getElementById('citeBtn').addEventListener('click',async e=>{try{await navigator.clipboard.writeText(document.getElementById('citeTxt').textContent);e.target.textContent='Copied'}catch(_){e.target.textContent='Copy blocked'}setTimeout(()=>e.target.textContent='Copy citation',1800)});
+
+/* ------------------------------------------------------------------ atlas */
+let ATLAS=null,STATES=null,SHOWN=60,AROWS=[];
+const aq=document.getElementById('aq'),ast=document.getElementById('ast'),ahab=document.getElementById('ahab'),atr=document.getElementById('atr'),aso=document.getElementById('aso');
+const arows=document.getElementById('arows'),asum=document.getElementById('asum'),amore=document.getElementById('amore');
+const PRI={High:0,Moderate:1,Low:2};
+const grp=c=>/decline/i.test(c)?'dec':/increase/i.test(c)?'inc':/stable/i.test(c)?'sta':'unc';
+Promise.all([fetch('soib.json').then(r=>r.json()),fetch('states.json').then(r=>r.json())]).then(([a,s])=>{
+  ATLAS=a.sp;STATES=s;window.__ATLAS=ATLAS;
+  ast.innerHTML+=Object.keys(s).sort().map(k=>`<option value="${esc(k)}"${k==='Karnataka'?'':''}>${esc(k)}</option>`).join('');
+  ahab.innerHTML+=[...new Set(ATLAS.map(x=>x.h).filter(Boolean))].sort().map(h=>`<option>${esc(h)}</option>`).join('');
+  renderAtlas()}).catch(()=>{asum.textContent='Could not load the atlas data.'});
+function atlasList(){
+  const q=low(aq.value).trim(),st=ast.value,h=ahab.value,t=atr.value;
+  const S=st?STATES[st]:null;
+  let L=ATLAS.map(x=>{if(S){const r=S[x.c];if(!r)return null;return Object.assign({},x,{lt:[r[1],r[2],r[3]],lts:r[0],ca:[r[5],r[6],r[7]],cs:r[4],p:r[8]})}return x}).filter(Boolean);
+  if(q)L=L.filter(x=>low(x.n).includes(q)||low(x.s).includes(q)||low(x.f).includes(q));
+  if(h)L=L.filter(x=>x.h===h);
+  if(t)L=L.filter(x=>grp(x.lts)===t);
+  const k=aso.value,v=x=>x.lt[0]==null?(k==='inc'?-1e9:1e9):x.lt[0];
+  L.sort(k==='dec'?(a,b)=>v(a)-v(b):k==='inc'?(a,b)=>v(b)-v(a):k==='pri'?(a,b)=>(PRI[a.p]??3)-(PRI[b.p]??3)||v(a)-v(b):(a,b)=>a.n.localeCompare(b.n));
+  return L}
+function bar(lt,lts){
+  if(lt[0]==null)return `<span class="track"><span class="zero" style="left:${pos(0)}%"></span></span>`;
+  const c=clear(lts)?col(lt[0]):'var(--muted)';
+  return `<span class="track"><span class="zero" style="left:${pos(0)}%"></span>${lt[1]!=null?`<span class="wh" style="left:${pos(lt[1])}%;width:${Math.max(.5,pos(lt[2])-pos(lt[1]))}%"></span>`:''}<span class="bar" style="left:${pos(Math.min(0,lt[0]))}%;width:${Math.abs(pos(lt[0])-pos(0))}%;background:${c};opacity:${clear(lts)?1:.55}"></span></span>`}
+function renderAtlas(){
+  if(!ATLAS)return;AROWS=atlasList();
+  const n=AROWS.length,d=AROWS.filter(x=>grp(x.lts)==='dec').length,i=AROWS.filter(x=>grp(x.lts)==='inc').length,s=AROWS.filter(x=>grp(x.lts)==='sta').length;
+  asum.innerHTML=`<span><b>${n}</b> species${ast.value?' with results in '+esc(ast.value):''}</span><span style="color:var(--dec)"><b style="color:inherit">${d}</b> declining</span><span style="color:var(--inc)"><b style="color:inherit">${i}</b> increasing</span><span><b>${s}</b> stable</span><span><b>${n-d-i-s}</b> unclear</span>`;
+  arows.innerHTML=AROWS.slice(0,SHOWN).map((x,j)=>`<button class="arow" data-j="${j}"><span class="n">${esc(x.n)}<small>${esc(x.s)}</small></span><span class="tr">${bar(x.lt,x.lts)}</span><span class="v num" style="color:${clear(x.lts)?col(x.lt[0]):'var(--muted)'}">${fmtP(x.lt[0])}</span><span class="c"><span class="pill" style="color:${catCol(x.cs)}">${esc(x.cs||'—')}</span></span><span class="b">${alertOf(x.lt[0])||`<span class="pill">${esc(x.p||'—')} priority</span>`}</span></button>`).join('')||'<p class="note">No species match these filters.</p>';
+  amore.hidden=n<=SHOWN;amore.textContent=`Show more (${n-SHOWN} left)`}
+let aT=0;[aq,ast,ahab,atr,aso].forEach(el=>el.addEventListener(el===aq?'input':'change',()=>{clearTimeout(aT);aT=setTimeout(()=>{SHOWN=60;renderAtlas()},120)}));
+amore.addEventListener('click',()=>{SHOWN+=60;renderAtlas()});
+const dlg=document.getElementById('dlg'),dlgIn=document.getElementById('dlgIn');
+arows.addEventListener('click',e=>{const b=e.target.closest('[data-j]');if(!b)return;const x=AROWS[+b.dataset.j],full=ATLAS.find(z=>z.c===x.c);
+  const stName=ast.value,kaRow=STATES&&STATES.Karnataka&&STATES.Karnataka[x.c];
+  dlgIn.innerHTML=`<button class="x" aria-label="Close">×</button><h3>${esc(x.n)}</h3><p class="sci" style="margin:4px 0 14px">${esc(x.s)} · ${esc(x.f)}</p>
+  <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">${alertOf(full.lt[0])}<span class="pill">${esc(full.p)} priority</span><span class="pill">${esc(full.h)}</span><span class="pill">${esc(full.m)}</span>${full.e&&full.e!=='Non-endemic'?`<span class="pill">Endemic: ${esc(full.e)}</span>`:''}</div>
+  <div class="tfig" style="height:180px"><svg id="dsvg" role="img" aria-label="Yearly trend"></svg></div>
+  <p class="note" style="margin:0">India-wide index, pre-2000 = 100. Shaded: 95% interval. Dashed: SoIB projection.</p>
+  <p class="plain">${esc(plain({ltc:full.lts,cac:full.cs,lt:full.lt[0],ca:full.ca[0]}))}</p>
+  <dl class="grid">
+   <div><dt>Long-term (India)</dt><dd class="num" style="color:${catCol(full.lts)}">${fmtP(full.lt[0])}<small>${esc(full.lts)}${full.lt[1]!=null?` · CI ${full.lt[1]} to ${full.lt[2]}`:''}</small></dd></div>
+   <div><dt>Since 2015 (India)</dt><dd class="num" style="color:${catCol(full.cs)}">${full.ca[0]==null?'—':fmtP(full.ca[0])+' a year'}<small>${esc(full.cs)}${full.ca[1]!=null?` · CI ${full.ca[1]} to ${full.ca[2]}`:''}</small></dd></div>
+   <div><dt>${stName?esc(stName):'Karnataka'}</dt><dd>${(()=>{const r=stName?STATES[stName][x.c]:kaRow;return r?`${esc(r[0])}${r[1]!=null?' ('+fmtP(r[1])+')':''}<small>since 2015: ${esc(r[4])}${r[5]!=null?' ('+fmtP(r[5])+'/yr)':''}</small>`:'No state trend<small>too few checklists</small>'})()}</dd></div>
+   <div><dt>Range · IUCN</dt><dd class="num">${fmtN(full.rg)} km²<small>${esc(full.rs)} · ${esc(full.iu)}${full.w?' · WPA '+esc(full.w):''}</small></dd></div>
+  </dl>
+  ${full.o&&full.o[0]?`<p class="note">SoIB 2023: long-term “${esc(full.o[0])}”, current “${esc(full.o[1])}”, priority ${esc(full.o[2])}.</p>`:''}
+  <div class="links"><a href="https://stateofindiasbirds.in/species/${encodeURIComponent(x.c)}/">SoIB factsheet</a><a href="https://ebird.org/species/${encodeURIComponent(x.c)}">eBird</a><a href="https://xeno-canto.org/explore?query=${encodeURIComponent(x.s)}">Hear it (xeno-canto)</a></div>`;
+  dlg.showModal();requestAnimationFrame(()=>trendSVG(document.getElementById('dsvg'),full.y,clear(full.cs)?full.pj:null,'#2f8fb8'))});
+dlg.addEventListener('click',e=>{if(e.target===dlg||e.target.closest('.x'))dlg.close()});
+document.getElementById('acopy').addEventListener('click',async e=>{if(!AROWS.length)return;
+  const t='species,scientific,long_term_pct,lt_lci,lt_rci,long_term_status,current_pct_per_year,current_status,priority\n'+AROWS.map(x=>[x.n,x.s,x.lt[0],x.lt[1],x.lt[2],x.lts,x.ca[0],x.cs,x.p].map(v=>`"${String(v??'').replace(/"/g,'""')}"`).join(',')).join('\n');
+  try{await navigator.clipboard.writeText(t);e.target.textContent='Copied '+AROWS.length+' rows'}catch(_){e.target.textContent='Copy blocked by browser'}setTimeout(()=>e.target.textContent='Copy this list as CSV',2000)});
+
+/* ------------------------------------------------------------------ explorer: SoIB-lite */
+const out=document.getElementById('out'),vout=document.getElementById('vout'),spSel=document.getElementById('spSel'),rgSel=document.getElementById('rgSel'),locQ=document.getElementById('locQ'),effort=document.getElementById('effort');
+let DS=null,RES=null,JOB=0;
+function splitLine(line,d){const r=[];let cur='',q=false;for(let i=0;i<line.length;i++){const ch=line[i];if(q){if(ch=='"'){if(line[i+1]=='"'){cur+='"';i++}else q=false}else cur+=ch}else if(ch=='"')q=true;else if(ch==d){r.push(cur);cur=''}else cur+=ch}r.push(cur);return r}
+function newDS(name,sim){return {name,sim,id:[],y:[],m:[],r:[],c:[],dur:[],dist:[],obs:[],lat:[],lon:[],loc:[],n:[],det:new Map(),has:{dur:false,dist:false,obs:false,ll:false,comp:false,loc:false}}}
+function parseFile(text,name){
+  const lines=text.split(/\r?\n/).filter(l=>l.trim());if(lines.length<2)throw new Error('The file looks empty.');
+  const d=(lines[0].split('\t').length>lines[0].split(',').length)?'\t':',';
+  const H=splitLine(lines[0],d).map(h=>h.trim().toLowerCase());
+  const f=(...ns)=>H.findIndex(h=>ns.includes(h));
+  const I={n:f('common name'),d:f('observation date','date'),s:f('sampling event identifier','submission id'),r:f('state','state/province','state province'),c:f('all species reported','all obs reported'),
+    du:f('duration minutes','duration (min)'),di:f('effort distance km','distance traveled (km)'),ob:f('number observers','number of observers'),la:f('latitude'),lo:f('longitude'),loc:f('locality','location'),cat:f('category')};
+  if(I.n<0||I.d<0||I.s<0)throw new Error('Could not find Common Name, Date and Submission/Sampling ID columns.');
+  const D=newDS(name,false),idx=new Map();
+  D.has={dur:I.du>=0,dist:I.di>=0,obs:I.ob>=0,ll:I.la>=0&&I.lo>=0,comp:I.c>=0,loc:I.loc>=0};
+  const nf=v=>{const x=parseFloat(v);return isNaN(x)?null:x};
+  for(let li=1;li<lines.length;li++){const c=splitLine(lines[li],d);const id=c[I.s];if(!id)continue;
+    if(I.cat>=0&&c[I.cat]&&!/species|issf|domestic|form/i.test(c[I.cat]))continue;
+    let k=idx.get(id);
+    if(k==null){const ds=c[I.d]||'';const yr=parseInt(ds.slice(0,4),10);if(!yr)continue;
+      k=D.id.length;idx.set(id,k);D.id.push(id);D.y.push(yr);D.m.push(parseInt(ds.slice(5,7),10)||1);D.r.push(I.r>=0?(c[I.r]||'Unknown'):'All');
+      D.c.push(I.c<0?true:/^(1|true|yes)$/i.test((c[I.c]||'').trim()));D.dur.push(I.du>=0?nf(c[I.du]):null);D.dist.push(I.di>=0?nf(c[I.di]):null);D.obs.push(I.ob>=0?nf(c[I.ob]):null);
+      D.lat.push(I.la>=0?nf(c[I.la]):null);D.lon.push(I.lo>=0?nf(c[I.lo]):null);D.loc.push(I.loc>=0?(c[I.loc]||''):'');D.n.push(0)}
+    const nm=(c[I.n]||'').trim();if(!nm)continue;let S=D.det.get(nm);if(!S){S=new Set();D.det.set(nm,S)}if(!S.has(k)){S.add(k);D.n[k]++}}
+  D.has.ll=D.has.ll&&D.lat.some(v=>v!=null);
+  return D}
+function simulate(){
+  let seed=11;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+  const gauss=()=>{let u=0,v=0;while(!u)u=rnd();while(!v)v=rnd();return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v)};
+  const st=[['Karnataka',12.5,15.5,74.5,78],['Maharashtra',17,21,73,79],['West Bengal',21.7,26,86.5,89],['Gujarat',21,24,69.5,73.5]];
+  const pool=(ATLAS||[]).filter(x=>clear(x.cs)&&x.ca[0]!=null).sort((a,b)=>(b.rg||0)-(a.rg||0));
+  const six=SP.map(s=>({n:s.name,r:s.ca}));
+  const others=pool.filter(x=>!SP.some(s=>s.name===x.n)).slice(0,24).map(x=>({n:x.n,r:x.ca[0]}));
+  const spp=six.concat(others).map((s,i)=>({n:s.n,b:Math.log(1+s.r/100),a:Math.log(-Math.log(1-(0.04+((i*37)%11)/11*0.4)))}));
+  const D=newDS('simulated sample',true);D.has={dur:true,dist:true,obs:true,ll:true,comp:true,loc:true};
+  spp.forEach(s=>D.det.set(s.n,new Set()));
+  for(let y=2015;y<=2025;y++)st.forEach((S,si)=>{const N=Math.round(70*Math.pow(1.25,y-2015)*(0.8+0.15*si));
+    for(let i=0;i<N;i++){const k=D.id.length;D.id.push('S'+k);D.y.push(y);D.m.push(1+Math.floor(rnd()*12));D.r.push(S[0]);
+      D.c.push(rnd()>.08);const dur=Math.max(2,Math.round(45*Math.exp(0.75*gauss())*(rnd()<.06?9:1)));D.dur.push(dur);
+      D.dist.push(+(rnd()<.05?10+rnd()*30:-Math.log(1-rnd())*2).toFixed(2));D.obs.push(rnd()<.02?12+Math.floor(rnd()*20):1+Math.floor(rnd()*4));
+      const la=S[1]+rnd()*(S[2]-S[1]),lo=S[3]+rnd()*(S[4]-S[3]);D.lat.push(la);D.lon.push(lo);D.loc.push(rnd()<.03?'BMS Institute of Technology campus':'Site '+Math.floor(rnd()*400));
+      const skill=Math.pow(1.04,y-2015),bg=Math.max(1,Math.round(26*Math.pow(dur/45,.35)*skill*(0.6+0.8*rnd())));
+      let n=bg;const ll=Math.log(bg/26);
+      spp.forEach(s=>{const eta=s.a+s.b*(y-2020)+0.8*ll;const p=1-Math.exp(-Math.exp(eta));if(rnd()<p){D.det.get(s.n).add(k);n++}});D.n.push(n)}});
+  return D}
+/* cloglog GLM via IRLS */
+function solve(A,b,p){const M=[];for(let i=0;i<p;i++){M.push(Array.from(A.slice(i*p,i*p+p)).concat([b[i]]))}
+  for(let c=0;c<p;c++){let mx=c;for(let r=c+1;r<p;r++)if(Math.abs(M[r][c])>Math.abs(M[mx][c]))mx=r;[M[c],M[mx]]=[M[mx],M[c]];const v=M[c][c]||1e-12;for(let r=0;r<p;r++){if(r===c)continue;const f=M[r][c]/v;for(let k=c;k<=p;k++)M[r][k]-=f*M[c][k]}}
+  return M.map((r,i)=>r[p]/(r[i]||1e-12))}
+function inv(A,p){const out=[];for(let j=0;j<p;j++){const e=new Array(p).fill(0);e[j]=1;out.push(solve(A,e,p))}return out}
+function fit(Y,T,L,useL){const n=Y.length,p=useL?3:2;if(n<30)return null;let m=0;for(const v of Y)m+=v;m/=n;if(m<=0||m>=1)return null;
+  let b=[Math.log(-Math.log(1-Math.min(.98,Math.max(.002,m)))),0,0].slice(0,p);let A;
+  for(let it=0;it<30;it++){A=new Float64Array(p*p);const z=new Float64Array(p);
+    for(let i=0;i<n;i++){const x1=T[i],x2=useL?L[i]:0;let eta=b[0]+b[1]*x1+(useL?b[2]*x2:0);eta=Math.max(-15,Math.min(2.5,eta));
+      const ee=Math.exp(eta),mu=Math.min(1-1e-9,Math.max(1e-9,1-Math.exp(-ee))),dd=Math.max(1e-10,ee*Math.exp(-ee)),w=dd*dd/(mu*(1-mu)),zz=eta+(Y[i]-mu)/dd;
+      const xs=useL?[1,x1,x2]:[1,x1];for(let a=0;a<p;a++){z[a]+=w*xs[a]*zz;for(let c=0;c<p;c++)A[a*p+c]+=w*xs[a]*xs[c]}}
+    const nb=solve(A,z,p);let df=0;for(let a=0;a<p;a++)df=Math.max(df,Math.abs(nb[a]-b[a]));b=nb;if(df<1e-8)break}
+  const V=inv(A,p);return {b,se:Math.sqrt(Math.max(0,V[1][1]))}}
+const pct=b=>(Math.exp(b)-1)*100;
+function category(r,l,u){if(r==null)return 'Not enough data';
+  if(u<=-2.7)return 'Rapid decline';if(u<=-1.1)return 'Decline';if(l>=1.6)return 'Rapid increase';if(l>=0.9)return 'Increase';
+  if(l>-2.7&&u<1.6&&!(l>0)&&!(u<0))return 'Stable';return 'Inconclusive'}
+function selectIdx(D,o){const rg=o.rg,q=low(o.q).trim(),ef=o.ef,out=[];
+  for(let k=0;k<D.id.length;k++){if(o.comp&&!D.c[k])continue;if(rg&&D.r[k]!==rg)continue;if(q&&!low(D.loc[k]).includes(q))continue;
+    if(ef){const du=D.dur[k],di=D.dist[k],ob=D.obs[k];if(du!=null&&(du<3||du>360))continue;if(di!=null&&di>10)continue;if(ob!=null&&ob>10)continue;if(du!=null&&di!=null&&du>0&&di/(du/60)>20)continue}
+    out.push(k)}return out}
+function arrays(D,ks,hit,yc){const n=ks.length,Y=new Float64Array(n),T=new Float64Array(n),L=new Float64Array(n);let lm=0;
+  for(let i=0;i<n;i++){const k=ks[i];Y[i]=hit.has(k)?1:0;T[i]=D.y[k]-yc;L[i]=Math.log(Math.max(1,D.n[k]-Y[i]));lm+=L[i]}lm/=n||1;for(let i=0;i<n;i++)L[i]-=lm;return {Y,T,L}}
+function fitStep(D,ks,hit,useL){if(ks.length<30)return null;const yc=2020;const {Y,T,L}=arrays(D,ks,hit,yc);const r=fit(Y,T,L,useL);if(!r)return null;
+  return {n:ks.length,r:pct(r.b[1]),l:pct(r.b[1]-1.96*r.se),u:pct(r.b[1]+1.96*r.se)}}
+function cellKey(D,k){const la=D.lat[k],lo=D.lon[k];return la==null?null:`${Math.floor(la/0.225)}_${Math.floor(lo/0.25)}_${D.y[k]}_${D.m[k]}`}
+async function boot(D,ks,hit,B,onp,job){const groups=new Map();for(const k of ks){const g=cellKey(D,k);if(g==null)continue;let a=groups.get(g);if(!a){a=[];groups.set(g,a)}a.push(k)}
+  const G=[...groups.values()];if(G.length<30)return null;let s=99;const rnd=()=>(s=(s*16807)%2147483647)/2147483647;const est=[];
+  for(let b=0;b<B;b++){if(job!==JOB)return null;const pick=G.map(a=>a[Math.floor(rnd()*a.length)]);const f=fitStep(D,pick,hit,true);if(f)est.push(f.r);
+    if(b%5===4){onp((b+1)/B);await new Promise(r=>setTimeout(r,0))}}
+  if(est.length<B*.6)return null;est.sort((a,b)=>a-b);const q=p=>est[Math.min(est.length-1,Math.max(0,Math.round(p*(est.length-1))))];
+  return {n:G.length,r:q(.5),l:q(.025),u:q(.975)}}
+function yearly(D,ks,hit){const Y=new Map();for(const k of ks){const o=Y.get(D.y[k])||{n:0,k:0,ll:0};o.n++;o.ll+=D.n[k];if(hit.has(k))o.k++;Y.set(D.y[k],o)}
+  return [...Y.keys()].sort((a,b)=>a-b).map(y=>{const o=Y.get(y);return {y,n:o.n,k:o.k,f:o.k/o.n,ll:o.ll/o.n}})}
+function loadDS(D){DS=D;vout.innerHTML='';
+  const counts=[...D.det.entries()].map(([k,v])=>[k,v.size]).sort((a,b)=>b[1]-a[1]).slice(0,120);
+  spSel.innerHTML=counts.map(([k,n])=>`<option value="${esc(k)}">${esc(k)} (${fmtN(n)})</option>`).join('');
+  const ours=SP.map(s=>s.name).filter(n=>D.det.has(n));if(ours.length)spSel.value=ours[0];
+  const regs=[...new Set(D.r)].sort();rgSel.innerHTML=`<option value="">All regions</option>`+regs.map(r=>`<option value="${esc(r)}">${esc(r)}</option>`).join('');
+  effort.disabled=!(D.has.dur||D.has.dist||D.has.obs);run()}
+async function run(){
+  if(!DS)return;const job=++JOB,D=DS,sp=spSel.value,hit=D.det.get(sp)||new Set(),rg=rgSel.value,q=locQ.value,ef=effort.checked&&!effort.disabled;
+  const kAll=selectIdx(D,{rg,q,comp:false,ef:false}),kComp=selectIdx(D,{rg,q,comp:true,ef:false}),kF=selectIdx(D,{rg,q,comp:true,ef});
+  const A=fitStep(D,kAll,hit,false),Bf=fitStep(D,kF,hit,false),C=fitStep(D,kF,hit,true);
+  const yr=yearly(D,kF,hit);const years=yr.map(r=>r.y);
+  let loyo=null;if(C&&years.length>=5){const rs=[];for(const y of years){const ks=kF.filter(k=>D.y[k]!==y);const f=fitStep(D,ks,hit,true);if(f)rs.push(f.r)}if(rs.length)loyo=[Math.min(...rs),Math.max(...rs)]}
+  const ref=(ATLAS||[]).find(x=>x.n===sp)||SP.map(s=>({n:s.name,cs:s.cac,ca:[s.ca]})).find(x=>x.n===sp);
+  RES={sp,rg,q,yr,A,Bf,C,Dd:null,loyo,ref,kF};
+  render(job,0);
+  if(D.has.ll&&kF.length>=60){const Dd=await boot(D,kF,hit,100,p=>{const pr=document.getElementById('prog');if(pr)pr.style.width=(p*100)+'%'},job);if(job!==JOB)return;RES.Dd=Dd||'none';render(job,1)}
+  else{RES.Dd='none';render(job,1)}}
+function render(job,done){if(job!==JOB)return;const R=RES,D=DS;window.__RES=R;
+  const best=(R.Dd&&R.Dd!=='none')?R.Dd:R.C;const cat=best?category(best.r,best.l,best.u):'Not enough data';
+  const cc=/decline/i.test(cat)?'var(--dec)':/increase/i.test(cat)?'var(--inc)':'var(--muted)';
+  const refTxt=R.ref&&R.ref.cs?`SoIB since 2015: <b style="color:${catCol(R.ref.cs)}">${R.ref.ca&&R.ref.ca[0]!=null?fmtP(R.ref.ca[0])+'/yr, ':''}${esc(R.ref.cs)}</b>${best&&clear(R.ref.cs)?(agree(best,R.ref)?' — our result agrees.':' — our result disagrees; check coverage and filters.'):''}`:'No SoIB trend for this species.';
+  const row=(name,f,what)=>`<tr><td>${name}<br><small style="color:var(--muted)">${what}</small></td><td class="r">${f&&f!=='none'?fmtN(f.n):'—'}</td><td class="r">${f&&f!=='none'?fmtP(f.r):'—'}</td><td class="r">${f&&f!=='none'?`${fmtP(f.l)} to ${fmtP(f.u)}`:'—'}</td><td>${f&&f!=='none'?esc(category(f.r,f.l,f.u)):'—'}</td></tr>`;
+  out.innerHTML=`<div class="verdict"><b style="color:${cc}">${esc(cat)}${best?` <span class="num">${fmtP(best.r)}/yr</span>`:''}</b><span>${esc(R.sp)}${R.rg?' · '+esc(R.rg):''}${R.q?' · “'+esc(R.q)+'”':''} · ${esc(D.name)}${D.sim?'<span class="badge">simulated, not real observations</span>':''}</span></div>
+  <p class="note" style="margin:0 0 8px">${refTxt}${R.loyo?` Dropping one year at a time moves our estimate between ${fmtP(R.loyo[0])} and ${fmtP(R.loyo[1])} a year.`:''}</p>
+  <div class="fig"><svg id="ch" role="img" aria-label="Yearly checklist frequency"></svg></div>
+  <p class="note">Points: share of filtered checklists reporting the species each year (hollow = under 30 lists). Bars: checklists per year. Dashed line: average list length, which rises when birders get more thorough.</p>
+  <table class="tbl"><thead><tr><th>Step</th><th class="r">Lists / cells</th><th class="r">%/yr</th><th class="r">95% range</th><th>Verdict</th></tr></thead><tbody>
+  ${row('1. Raw',R.A,'all checklists, year only')}${row('2. Filtered',R.Bf,'complete'+(effort.checked&&!effort.disabled?' + effort filter':''))}${row('3. + list length',R.C,'corrects for thoroughness')}${R.Dd==null?`<tr><td colspan="5">4. Spatial subsampling ×100… <div class="prog"><i id="prog"></i></div></td></tr>`:row('4. + subsampling',R.Dd,DS.has.ll?'1 list per 25 km cell-month, 100 draws':'needs latitude/longitude')}
+  </tbody></table>
+  <p class="note">Verdict labels use SoIB’s current-trend thresholds (−2.7, −1.1, +0.9, +1.6 % a year) applied to our 95% range; the rule for “Stable” is our simplification.</p>`;
+  drawEx()}
+function agree(f,ref){const c=category(f.r,f.l,f.u);const s=ref.cs;if(/decline/i.test(s))return /decline/i.test(c)||f.r<0&&!/increase/i.test(c);if(/increase/i.test(s))return /increase/i.test(c)||f.r>0&&!/decline/i.test(c);if(/stable/i.test(s))return f.l<=0&&f.u>=0||/stable/i.test(c);return false}
+function drawEx(){const s=document.getElementById('ch');if(!s||!RES)return;const L=RES.yr;
+  const W=s.clientWidth,H=s.clientHeight,pl=44,pr=40,pt=10,pb=36,ih=H-pt-pb,iw=W-pl-pr;if(!L.length||!W){s.innerHTML='';return}
+  const mx=Math.max(...L.map(r=>r.f*100))*1.15||1,nmx=Math.max(...L.map(r=>r.n)),lmx=Math.max(...L.map(r=>r.ll))*1.1||1;
+  const x=i=>pl+(L.length===1?iw/2:i*iw/(L.length-1)),y=v=>pt+ih*0.72*(1-v/mx),yl=v=>pt+ih*0.72*(1-v/lmx);
+  const bw=Math.max(6,iw/L.length*0.4);let g='';
+  [0,.5,1].forEach(t=>{const v=mx*t,yy=y(v);g+=`<line x1="${pl}" x2="${W-pr}" y1="${yy}" y2="${yy}" stroke="currentColor" opacity=".12"/><text x="${pl-8}" y="${yy+4}" text-anchor="end" font-size="12" fill="currentColor" opacity=".6">${v.toFixed(1)}%</text>`});
+  g+=`<text x="${W-pr+6}" y="${yl(lmx/1.1)+4}" font-size="11" fill="currentColor" opacity=".55">${Math.round(lmx/1.1)} spp</text>`;
+  L.forEach((r,i)=>{const h=(ih*0.2)*r.n/nmx;g+=`<rect x="${x(i)-bw/2}" y="${pt+ih-h}" width="${bw}" height="${h}" rx="3" fill="currentColor" opacity="${r.n<30?.12:.22}"/>`;
+    if(W>520||i%2===0)g+=`<text x="${x(i)}" y="${H-10}" text-anchor="middle" font-size="12" fill="currentColor" opacity=".7">${W>520?r.y:("'"+String(r.y).slice(2))}</text>`});
+  g+=`<polyline points="${L.map((r,i)=>`${x(i)},${yl(r.ll)}`).join(' ')}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 4" opacity=".45"/>`;
+  g+=`<polyline points="${L.map((r,i)=>`${x(i)},${y(r.f*100)}`).join(' ')}" fill="none" stroke="var(--acc)" stroke-width="2.5" stroke-linejoin="round"/>`;
+  L.forEach((r,i)=>{g+=`<circle cx="${x(i)}" cy="${y(r.f*100)}" r="5" fill="${r.n<30?'none':'var(--acc)'}" stroke="var(--acc)" stroke-width="2"><title>${r.y}: ${r.k} of ${r.n} lists (${(r.f*100).toFixed(1)}%), mean list length ${r.ll.toFixed(1)}</title></circle>`});
+  s.innerHTML=g;s.style.color='var(--ink)'}
+const roEx=new ResizeObserver(()=>drawEx());roEx.observe(out);
+async function validate(){if(!DS)return;const D=DS,ks=selectIdx(D,{rg:rgSel.value,q:locQ.value,comp:true,ef:effort.checked&&!effort.disabled});
+  const cand=[...D.det.entries()].filter(([n,s])=>s.size>=50).map(([n])=>n).map(n=>({n,ref:(ATLAS||[]).find(x=>x.n===n)})).filter(o=>o.ref&&clear(o.ref.cs)).slice(0,40);
+  if(!cand.length){vout.innerHTML='<p class="note">No species here has both enough records and a clear SoIB trend.</p>';return}
+  vout.innerHTML='<p class="note">Validating… <span class="prog" style="display:inline-block;width:140px;vertical-align:middle"><i id="vprog"></i></span></p>';
+  const rows=[];for(let i=0;i<cand.length;i++){const o=cand[i];const f=fitStep(D,ks,D.det.get(o.n),true);if(f)rows.push({n:o.n,f,ref:o.ref,ok:agree(f,o.ref)});const vp=document.getElementById('vprog');if(vp)vp.style.width=((i+1)/cand.length*100)+'%';await new Promise(r=>setTimeout(r,0))}
+  const ag=rows.filter(r=>r.ok).length;
+  vout.innerHTML=`<h3 style="font-size:30px;margin:28px 0 6px">Validation: ${ag} of ${rows.length} species agree with SoIB (${Math.round(ag/rows.length*100)}%)</h3>
+  <p class="note">Step 3 model (filters + list length) for every species with at least 50 records and a clear SoIB current trend. ${D.sim?'On the simulated sample this is a recovery test: the true trends were set from SoIB’s rates, so it checks that the method gets them back.':'On real data, disagreements point to thin coverage, local differences or the simpler model.'}</p>
+  <div class="scroll"><table class="tbl"><thead><tr><th>Species</th><th class="r">Ours %/yr</th><th class="r">95% range</th><th class="r">SoIB %/yr</th><th>SoIB status</th><th>Agree</th></tr></thead><tbody>
+  ${rows.map(r=>`<tr><td>${esc(r.n)}</td><td class="r">${fmtP(r.f.r)}</td><td class="r">${fmtP(r.f.l)} to ${fmtP(r.f.u)}</td><td class="r">${fmtP(r.ref.ca[0])}</td><td style="color:${catCol(r.ref.cs)}">${esc(r.ref.cs)}</td><td>${r.ok?'Yes':'No'}</td></tr>`).join('')}</tbody></table></div>`;
+  window.__VAL=rows}
+document.getElementById('valid').addEventListener('click',validate);
+const readFile=f=>{if(!f)return;const rd=new FileReader();out.innerHTML=`<div class="empty">Reading ${esc(f.name)}…</div>`;
+  rd.onload=()=>{try{loadDS(parseFile(rd.result,f.name))}catch(err){out.innerHTML=`<div class="empty">${esc(err.message)}</div>`}};rd.readAsText(f)};
+document.getElementById('csv').addEventListener('change',e=>readFile(e.target.files[0]));
+const fl=document.querySelector('.file');['dragover','dragenter'].forEach(t=>fl.addEventListener(t,e=>e.preventDefault()));
+fl.addEventListener('drop',e=>{e.preventDefault();readFile(e.dataTransfer.files[0])});
+document.getElementById('demo').addEventListener('click',()=>{out.innerHTML='<div class="empty">Building the simulated sample…</div>';setTimeout(()=>loadDS(simulate()),30)});
+let rT=0;const rerun=()=>{clearTimeout(rT);rT=setTimeout(run,200)};
+spSel.addEventListener('change',()=>{vout.innerHTML&&0;rerun()});rgSel.addEventListener('change',rerun);locQ.addEventListener('input',rerun);effort.addEventListener('change',rerun);
+document.getElementById('copy').addEventListener('click',async e=>{if(!RES)return;const R=RES;
+  let t='year,checklists,with_species,frequency,mean_list_length\n'+R.yr.map(r=>`${r.y},${r.n},${r.k},${r.f.toFixed(4)},${r.ll.toFixed(2)}`).join('\n');
+  t+='\n\nstep,n,pct_per_year,lci,uci\n'+[['raw',R.A],['filtered',R.Bf],['list_length',R.C],['subsampled',R.Dd]].map(([k,f])=>f&&f!=='none'?`${k},${f.n},${f.r.toFixed(2)},${f.l.toFixed(2)},${f.u.toFixed(2)}`:`${k},,,,`).join('\n');
+  try{await navigator.clipboard.writeText(t);e.target.textContent='Copied'}catch(_){e.target.textContent='Copy blocked by browser'}setTimeout(()=>e.target.textContent='Copy results as CSV',1800)});
+}
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+{
+const SP=window.__SP,load=document.getElementById('load');
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let renderer;
+try{renderer=new THREE.WebGLRenderer({canvas:document.getElementById('sky'),antialias:true,powerPreference:'high-performance'})}catch(e){load.textContent='3D view unavailable on this device — the data still works.';throw e}
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.75));
+renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
+const scene=new THREE.Scene();
+const cam=new THREE.PerspectiveCamera(32,1,0.1,400);cam.position.set(0,0,7.5);
+const pm=new THREE.PMREMGenerator(renderer);scene.environment=pm.fromScene(new RoomEnvironment(),0.04).texture;scene.environmentIntensity=0.45;
+const hemi=new THREE.HemisphereLight(0xdfeeff,0xb89a74,1.6);scene.add(hemi);
+const sun=new THREE.DirectionalLight(0xfff0d8,2.6);sun.position.set(-4,6,5);scene.add(sun);
+const rim=new THREE.DirectionalLight(0xbfd8ff,1.1);rim.position.set(5,2,-6);scene.add(rim);
+
+/* sky */
+const isDark=()=>{const t=document.documentElement.dataset.theme;return t?t==='dark':matchMedia('(prefers-color-scheme: dark)').matches};
+const skyU={top:{value:new THREE.Color('#8fb9d1')},hor:{value:new THREE.Color('#f2d6b4')},sunDir:{value:new THREE.Vector3(-.5,.22,-1).normalize()},glow:{value:1}};
+const sky=new THREE.Mesh(new THREE.SphereGeometry(200,32,16),new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,uniforms:skyU,
+ vertexShader:`varying vec3 v;void main(){v=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+ fragmentShader:`uniform vec3 top,hor,sunDir;uniform float glow;varying vec3 v;void main(){float h=v.y;vec3 c=mix(hor,top,smoothstep(-.02,.55,h));c=mix(c,hor*0.92,smoothstep(0.,-.25,h));float s=max(dot(v,sunDir),0.);c+=glow*(pow(s,90.)*vec3(1.,.93,.8)*.9+pow(s,6.)*vec3(1.,.85,.65)*.22);gl_FragColor=vec4(c,1.);}`}));
+scene.add(sky);
+scene.fog=new THREE.Fog(0xf2d6b4,22,95);
+
+/* clouds */
+function cloudTex(seed){const c=document.createElement('canvas');c.width=256;c.height=128;const x=c.getContext('2d');let s=seed;const r=()=>(s=(s*9301+49297)%233280)/233280;
+ for(let i=0;i<16;i++){const cx=50+r()*156,cy=56+r()*34,rad=18+r()*34;const g=x.createRadialGradient(cx,cy,0,cx,cy,rad);g.addColorStop(0,'rgba(255,255,255,.9)');g.addColorStop(.6,'rgba(255,255,255,.35)');g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.beginPath();x.arc(cx,cy,rad,0,Math.PI*2);x.fill()}
+ const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return t}
+const cTex=[cloudTex(3),cloudTex(11),cloudTex(29)];const clouds=[];
+for(let i=0;i<46;i++){const m=new THREE.SpriteMaterial({map:cTex[i%3],transparent:true,depthWrite:false,opacity:.0,fog:true});const s=new THREE.Sprite(m);
+ const w=8+Math.random()*16;s.scale.set(w,w*.42,1);s.position.set((Math.random()-.5)*70,-7+Math.random()*16,-90+Math.random()*92);s.userData.o=.45+Math.random()*.4;scene.add(s);clouds.push(s)}
+const dustG=new THREE.BufferGeometry();const dp=new Float32Array(600*3);for(let i=0;i<600;i++){dp[i*3]=(Math.random()-.5)*30;dp[i*3+1]=(Math.random()-.5)*14;dp[i*3+2]=-30+Math.random()*34}
+dustG.setAttribute('position',new THREE.BufferAttribute(dp,3));const dust=new THREE.Points(dustG,new THREE.PointsMaterial({size:.035,color:0xffffff,transparent:true,opacity:.5,depthWrite:false}));scene.add(dust);
+
+/* birds */
+const PACE={roller:1.25,flamingo:.85,kite:.7,koel:1.3,sparrow:2.1,peafowl:1.35};
+const GLIDE={kite:.55,flamingo:.3,roller:.2,peafowl:.15,koel:.15,sparrow:0};
+const birds={};let loaded=0;
+const loader=new GLTFLoader();loader.setMeshoptDecoder(MeshoptDecoder);
+const keys=['roller','flamingo','sparrow','kite','koel','peafowl'];
+const b64=s=>{const bin=atob(s),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u.buffer};
+async function fetchBirds(){const r=await fetch('birds.json');if(!r.ok)throw new Error('birds.json '+r.status);
+  const total=+r.headers.get('content-length')||1105724;const rd=r.body.getReader();const parts=[];let got=0;
+  for(;;){const {done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;load.textContent=`Loading birds ${Math.min(99,Math.round(got/total*100))}%`}
+  return JSON.parse(new TextDecoder().decode(await new Blob(parts).arrayBuffer()))}
+const birdData=new Promise((res,rej)=>{const go=()=>{load.classList.remove('done');fetchBirds().then(res,rej)};if(!window.__lite)go();else{load.classList.add('done');window.__liteGo=go}});
+window.__onLite=v=>{if(!v&&window.__liteGo){const g=window.__liteGo;window.__liteGo=null;g()}};
+birdData.catch(()=>{load.textContent='Could not load the bird models.'});
+keys.forEach((k,i)=>birdData.then(d=>loader.parse(b64(d[k]),'',g=>{
+  const model=g.scene;model.rotation.y=Math.PI;
+  const gloss=k==='koel'||k==='peafowl';
+  model.traverse(o=>{if(!o.isMesh)return;o.frustumCulled=false;const n=o.name||'',old=o.material;
+    if(/Eye/.test(n))o.material=new THREE.MeshPhysicalMaterial({vertexColors:true,roughness:.08,clearcoat:1,clearcoatRoughness:.05,envMapIntensity:1.4});
+    else if(/Beak/.test(n))o.material=new THREE.MeshPhysicalMaterial({vertexColors:true,roughness:.38,clearcoat:.4,clearcoatRoughness:.4,envMapIntensity:.8});
+    else o.material=new THREE.MeshPhysicalMaterial({vertexColors:true,roughness:gloss?.5:.82,sheen:1,sheenRoughness:gloss?.35:.55,sheenColor:new THREE.Color(gloss?0x9fb8ff:0xfff6ea),iridescence:k==='peafowl'?.35:0,iridescenceIOR:1.6,side:THREE.DoubleSide,envMapIntensity:.55});
+    old&&old.dispose&&old.dispose()});
+  const box=new THREE.Box3().setFromObject(model),size=box.getSize(new THREE.Vector3());
+  const sc=2.7/Math.max(size.x,size.z*.7);model.scale.setScalar(sc);model.updateMatrixWorld(true);
+  const c=new THREE.Box3().setFromObject(model).getCenter(new THREE.Vector3());model.position.sub(c);
+  if(k==='peafowl')model.position.z+=.5;
+  const pivot=new THREE.Group();pivot.add(model);pivot.visible=false;scene.add(pivot);
+  const mixer=new THREE.AnimationMixer(model);g.animations.forEach(cl=>mixer.clipAction(cl).play());mixer.setTime(Math.random());
+  birds[k]={k,pivot,mixer,state:'hidden',pos:new THREE.Vector3(),vel:new THREE.Vector3(),pv:new THREE.Vector3(),phase:i*1.7,scale:1,ts:1,glideT:0,gliding:false,path:null};
+  loaded++;if(loaded===6){load.classList.add('done');apply(window.__stage||'hero',true)}
+},()=>{load.textContent='Could not load a bird model.'})));
+
+/* stages */
+const mobile=()=>innerWidth<760;
+function anchor(){return mobile()?new THREE.Vector3(0,1.05,-.6):new THREE.Vector3(1.75,.05,0)}
+function stageMap(st){
+  const m={};
+  if(st==='hero')m.roller={p:anchor(),s:mobile()?.62:1};
+  else if(birds[st]||keys.includes(st))m[st]={p:anchor(),s:mobile()?.62:1};
+  else if(st==='flock'){const base=mobile()?new THREE.Vector3(0,1.6,-3):new THREE.Vector3(2.6,.4,-3);
+    keys.forEach((k,i)=>{m[k]={p:base.clone().add(new THREE.Vector3(((i%3)-1)*(mobile()?1.3:1.5)+(i>2?.6:0),(i>2?-1.1:.5),-(i%3)*.8)),s:mobile()?.3:.42}})}
+  else{keys.forEach((k,i)=>{m[k]={p:new THREE.Vector3(-6+i*2.6,3.2+Math.sin(i)*.8,-16-i*1.5),s:.55}})}
+  return m}
+const PAL={hero:['#8fb9d1','#f2d6b4'],flock:['#93b4c8','#f0dcc2'],far:['#a9c4d3','#eef0ea']};
+let skyT=[new THREE.Color('#8fb9d1'),new THREE.Color('#f2d6b4')],boost=0,first=true;
+function apply(st,initial){
+  const pal=PAL[st]||(SP.find(s=>s.k===st)||{}).sky||PAL.hero;skyT=[new THREE.Color(pal[0]),new THREE.Color(pal[1])];
+  if(loaded<6)return;
+  const m=stageMap(st);
+  for(const k of keys){const b=birds[k],t=m[k];
+    if(t){if(b.state==='hidden'||b.state==='exit'){
+        const intro=first&&st==='hero';
+        const start=intro?new THREE.Vector3(-7,3.2,-48):new THREE.Vector3(mobile()?6:11,-1.6+Math.random(),-16);
+        if(b.state==='hidden')b.pos.copy(start);
+        b.path={a:b.pos.clone(),c:intro?new THREE.Vector3(-3.5,-1.2,-7):new THREE.Vector3(mobile()?3:6,1.2,-3),b:t.p.clone(),t0:performance.now(),d:RM?300:(intro?4200:2300)+Math.random()*300};
+        b.state='enter';b.pivot.visible=true;boost=intro?1:.6}
+      else{b.path={a:b.pos.clone(),c:b.pos.clone().lerp(t.p,.5).add(new THREE.Vector3(0,.9,1)),b:t.p.clone(),t0:performance.now(),d:RM?300:1900};b.state='enter'}
+      b.target=t}
+    else if(b.state!=='hidden'&&b.state!=='exit'){b.path={a:b.pos.clone(),c:b.pos.clone().add(new THREE.Vector3(-3,1.6,-2)),b:new THREE.Vector3(-13,4.2,-12),t0:performance.now(),d:RM?300:1800};b.state='exit';b.target=null}}
+  first=false}
+window.__setStage=s=>apply(s);
+
+const ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2,easeIn=t=>t*t*t;
+const qb=(a,c,b,t)=>a.clone().multiplyScalar((1-t)*(1-t)).add(c.clone().multiplyScalar(2*(1-t)*t)).add(b.clone().multiplyScalar(t*t));
+const up=new THREE.Vector3(0,1,0),tmp=new THREE.Object3D(),qR=new THREE.Quaternion(),zA=new THREE.Vector3(0,0,1);
+let mx=0,my=0,drag=0;addEventListener('pointermove',e=>{mx=e.clientX/innerWidth-.5;my=e.clientY/innerHeight-.5});
+
+function resize(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);cam.aspect=w/h;cam.fov=w<760?44:32;cam.updateProjectionMatrix()}
+addEventListener('resize',()=>{resize();if(loaded===6)apply(window.__stage||'hero')});resize();
+
+const NIGHT_T=new THREE.Color('#050b1c'),NIGHT_H=new THREE.Color('#1b2c4a');
+const clock=new THREE.Clock();
+function tick(){
+  if(window.__lite){clock.getDelta();requestAnimationFrame(tick);return}
+  const dt=Math.min(.05,clock.getDelta()),now=performance.now(),T=now/1000;
+  /* sky colours */
+  const dk=isDark(),k=1-Math.exp(-dt*1.6);
+  const tt=skyT[0].clone(),th=skyT[1].clone();if(dk){tt.copy(NIGHT_T).lerp(skyT[0],.08);th.copy(NIGHT_H).lerp(skyT[1],.1)}
+  skyU.top.value.lerp(tt,k);skyU.hor.value.lerp(th,k);skyU.glow.value+=((dk?.25:1)-skyU.glow.value)*k;scene.fog.color.copy(skyU.hor.value);
+  hemi.intensity+=((dk?.55:1.6)-hemi.intensity)*k;sun.intensity+=((dk?.9:2.6)-sun.intensity)*k;
+  /* clouds */
+  boost=Math.max(0,boost-dt*.35);const cs=RM?0:(1.2+boost*16);
+  for(const c of clouds){c.position.z+=cs*dt;if(c.position.z>7){c.position.z=-92;c.position.x=(Math.random()-.5)*70}
+    const f=Math.min(1,(c.position.z+92)/20)*Math.min(1,(7-c.position.z)/6);c.material.opacity=c.userData.o*f*(dk?.35:1);c.material.color.copy(skyU.hor.value).lerp(new THREE.Color(1,1,1),dk?.2:.75)}
+  dust.position.z=(dust.position.z+cs*dt*.6)%4;dust.material.opacity=dk?.25:.45;
+  /* camera parallax */
+  cam.position.x+=(mx*.5-cam.position.x)*dt*2;cam.position.y+=(-my*.3-cam.position.y)*dt*2;cam.lookAt(0,0,-2);
+  drag+=((window.__drag||0)-drag)*Math.min(1,dt*8);window.__drag=(window.__drag||0)*Math.pow(.25,dt);
+  /* birds */
+  for(const key of keys){const b=birds[key];if(!b||b.state==='hidden')continue;
+    let p;
+    if(b.path){let t=Math.min(1,(now-b.path.t0)/b.path.d);const e=b.state==='exit'?easeIn(t):ease(t);p=qb(b.path.a,b.path.c,b.path.b,e);
+      if(t>=1){if(b.state==='exit'){b.state='hidden';b.pivot.visible=false;b.path=null;continue}b.state='hover';b.path=null}}
+    else{const a=b.target?b.target.p:b.pos,ph=b.phase;p=a.clone().add(new THREE.Vector3(Math.sin(T*.55+ph)*.28,Math.sin(T*1.05+ph)*.13,Math.sin(T*.4+ph*2)*.32))}
+    const raw=p.clone().sub(b.pos).divideScalar(dt||.016);b.pv.copy(b.vel);b.vel.lerp(raw,1-Math.exp(-dt*5));b.pos.copy(p);
+    /* heading */
+    let dir;const hov=b.state==='hover';
+    if(hov){dir=new THREE.Vector3(-1,.04,.55).normalize();if(mobile())dir.set(-1,.04,.35).normalize();dir.applyAxisAngle(up,drag+Math.sin(T*.3+b.phase)*.12).addScaledVector(b.vel,.35).normalize()}
+    else dir=b.vel.lengthSq()>1e-4?b.vel.clone().normalize():new THREE.Vector3(-1,0,0);
+    tmp.position.copy(b.pos);tmp.lookAt(b.pos.clone().add(dir));
+    const acc=b.vel.clone().sub(b.pv).divideScalar(dt||.016),right=new THREE.Vector3().crossVectors(dir,up).normalize();
+    const roll=THREE.MathUtils.clamp(acc.dot(right)*.08+(hov?Math.sin(T*.7+b.phase)*.12:0),-.9,.9);
+    qR.setFromAxisAngle(zA,roll);tmp.quaternion.multiply(qR);
+    b.pivot.position.copy(b.pos);b.pivot.quaternion.slerp(tmp.quaternion,1-Math.exp(-dt*(hov?3:6)));
+    const ts=(b.target?b.target.s:b.scale);b.scale+=(ts-b.scale)*(1-Math.exp(-dt*2.5));b.pivot.scale.setScalar(b.scale);
+    /* flap / glide */
+    const ph=(b.mixer.time*1)%1;
+    if(!b.gliding&&hov&&GLIDE[key]&&Math.random()<GLIDE[key]*dt*.35&&ph<.04){b.gliding=true;b.glideT=1.6+Math.random()*2}
+    if(b.gliding){b.glideT-=dt;if(b.glideT<=0||!hov)b.gliding=false}
+    const target=b.gliding?0:PACE[key]*(b.state==='enter'?1.15:b.state==='exit'?1.4:1);
+    b.ts+=(target-b.ts)*(1-Math.exp(-dt*(b.gliding?6:3)));b.mixer.timeScale=b.ts;b.mixer.update(dt)}
+  renderer.render(scene,cam);requestAnimationFrame(tick)}
+requestAnimationFrame(tick);
+}
+</script>
+</body>
+</html>

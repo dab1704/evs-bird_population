@@ -1,0 +1,22 @@
+digraph G { rankdir=TB;
+  graph [fontname="Liberation Serif", fontsize=11, bgcolor="white", pad=0.2, nodesep=0.5, ranksep=0.7];
+  node  [fontname="Liberation Serif", fontsize=11, color=black, penwidth=1.1];
+  edge  [fontname="Liberation Serif", fontsize=9.5, color=black, arrowsize=0.7, penwidth=1.0];
+  R [shape=box, label="Researcher / Evaluator"];
+  T [shape=box, label="Project Team"];
+  G [shape=box, label="SoIB GitHub\nrepository"];
+  P4 [shape=circle, width=1.3, fixedsize=true, label="4.0\nValidate\nagainst SoIB"];
+  P5 [shape=circle, width=1.3, fixedsize=true, label="5.0\nBuild Data and\n3D Models\n(offline)"];
+  D1 [shape=plaintext, label=<<table border="0" cellborder="1" sides="TB" cellpadding="4"><tr><td sides="TB">D1: SoIB Trend Data</td></tr></table>>];
+  D2 [shape=plaintext, label=<<table border="0" cellborder="1" sides="TB" cellpadding="4"><tr><td sides="TB">D2: Checklist Dataset</td></tr></table>>];
+  D3 [shape=plaintext, label=<<table border="0" cellborder="1" sides="TB" cellpadding="4"><tr><td sides="TB">D3: 3D Bird Models</td></tr></table>>];
+  R -> P4 [label="Validate\nrequest"];
+  D2 -> P4 [label="Filtered\nchecklists"];
+  D1 -> P4 [label="SoIB current\ntrends"];
+  P4 -> R [label="Agreement table,\n% agreeing"];
+  G -> P5 [label="Results CSVs\n(national, states)"];
+  T -> P5 [label="Species shapes,\ncolours, flap settings"];
+  P5 -> D1 [label="soib.json,\nstates.json"];
+  P5 -> D3 [label="Animated glTF\nmodels"];
+  {rank=same; P4; P5}
+}

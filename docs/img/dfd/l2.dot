@@ -1,0 +1,25 @@
+digraph G { rankdir=LR; newrank=true;
+  graph [fontname="Liberation Serif", fontsize=11, bgcolor="white", pad=0.2, nodesep=0.5, ranksep=0.7];
+  node  [fontname="Liberation Serif", fontsize=11, color=black, penwidth=1.1];
+  edge  [fontname="Liberation Serif", fontsize=9.5, color=black, arrowsize=0.7, penwidth=1.0];
+  P1 [shape=box, style=dashed, label="Process 1.0\nLoad and Parse"];
+  D2 [shape=plaintext, label=<<table border="0" cellborder="1" sides="TB" cellpadding="4"><tr><td sides="TB">D2: Checklist Dataset</td></tr></table>>];
+  U [shape=box, label="Student /\nPublic User"];
+  D1 [shape=plaintext, label=<<table border="0" cellborder="1" sides="TB" cellpadding="4"><tr><td sides="TB">D1: SoIB Trend Data</td></tr></table>>];
+  A [shape=circle, width=1.15, fixedsize=true, label="2.1\nFilter\nChecklists"];
+  B [shape=circle, width=1.15, fixedsize=true, label="2.2\nFit List-\nLength Model"];
+  C [shape=circle, width=1.15, fixedsize=true, label="2.3\nSubsample\nand Bootstrap"];
+  L [shape=circle, width=1.15, fixedsize=true, label="2.4\nLabel\nTrend"];
+  P1 -> D2 [label="Checklists"];
+  D2 -> A [label="All\nchecklists"];
+  U -> A [label="Region, location,\neffort filter"];
+  A -> B [label="Complete,\nfiltered lists"];
+  B -> C [label="Model with\nlist length"];
+  C -> L [label="Median %/yr,\n95% range"];
+  D1 -> L [label="SoIB thresholds,\nSoIB trend"];
+  L -> U [label="Verdict, steps\ntable, chart"];
+  {rank=same; P1; B}
+  {rank=same; D2; C}
+  {rank=same; A; L}
+  {rank=same; U; D1}
+}

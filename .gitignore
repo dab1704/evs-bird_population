@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.pyc
+# Blender build outputs (packed into web/birds.json)
+pipeline/blender/models/
+*.blend1
+# SoIB source checkout used by the data build
+soib/
+# eBird downloads (do not commit raw eBird data)
+*.zip
+ebd_*.txt
+MyEBirdData*.csv
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+node_modules/
