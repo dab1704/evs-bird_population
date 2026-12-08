@@ -1,6 +1,6 @@
 # Data notice
 
-`web/soib.json` and `web/states.json` are derived from the results tables of the State of India's Birds (SoIB) analysis, published by the SoIB Partnership at https://github.com/stateofindiasbirds/soib_2023 under the MIT licence below. Values are taken as published (rounded); category labels are SoIB's own. The selection and file format are ours.
+`web/soib.json`, `web/states.json` and the files in `web/map/` are derived from the results and range-map tables of the State of India's Birds (SoIB) analysis, published by the SoIB Partnership at https://github.com/stateofindiasbirds/soib_2023 under the MIT licence below. Values are taken as published (rounded); category labels are SoIB's own. The selection and file format are ours.
 
 No raw eBird records are included in this repository.
 

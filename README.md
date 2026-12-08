@@ -12,6 +12,7 @@ Bird Trend Explorer shows how India's birds are changing, using results from **S
 ## Features
 
 - **Six species stories** with animated 3D birds, SoIB's yearly trend index (pre-2000 to 2025) with 95% intervals, SoIB's projection to 2033, decline alerts, plain-language summaries, Hindi, Kannada and Bengali names, and the Karnataka trend.
+- **Heat map of India** for 939 species: SoIB's modelled occupancy in 25 km cells, with a month slider and Play button showing migrants arrive and leave, a year slider tied to SoIB's abundance index, state breakdowns, and optional synthesised birdsong.
 - **Atlas of 942 species**: search, filter by state (28 states), habitat and trend, sort, open a yearly chart for any species, and copy the list as CSV.
 - **Trend explorer** for eBird files, step by step:
   1. Complete checklists with an effort filter
@@ -29,7 +30,7 @@ Bird Trend Explorer shows how India's birds are changing, using results from **S
 
 ## Run it locally
 
-No build step is needed: the site is the four files in `web/`.
+No build step is needed: the site is the files in `web/` (the page, three JSON files and `web/map/`).
 
 ```bash
 git clone https://github.com/dab1704/evs-bird_population.git
@@ -52,6 +53,9 @@ cd soib && git sparse-checkout set --no-cone '/01_analyses_full/results/SoIB_mai
   '/01_analyses_full/results/past/SoIB_main_2023.csv' '/01_analyses_full/results/trends.csv' \
   '/01_analyses_states/*/results/SoIB_main.csv' && cd ..
 python3 pipeline/data/build_soib_data.py soib web
+# range heat map (also needs: git sparse-checkout add '/00_data/soibV2GridsIN_habMasksAdded.geojson'
+#   '/01_analyses_full/data_rangemap_toplot.csv' '/01_analyses_full/data_rangemap_info4state.RData'; pip install pyreadr)
+python3 pipeline/data/build_range_map.py soib web
 ```
 
 ## Rebuild the 3D birds
@@ -64,8 +68,8 @@ bash pipeline/models/pack_models.sh pipeline/blender/models   # needs Node.js (n
 ## Repository layout
 
 ```
-web/                  the site: index.html + soib.json, states.json, birds.json
-pipeline/data/        build_soib_data.py: SoIB results → JSON
+web/                  the site: index.html + soib.json, states.json, birds.json, map/ (range heat map)
+pipeline/data/        build_soib_data.py: SoIB results → JSON; build_range_map.py: SoIB range maps → web/map/
 pipeline/blender/     bird_builder.py: procedural, animated 3D birds for Blender
 pipeline/models/      pack_models.sh: meshopt compression + base64 packing
 docs/ARCHITECTURE.md  system architecture, modules, trend method, design decisions

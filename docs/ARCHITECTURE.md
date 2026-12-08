@@ -31,6 +31,7 @@ These run once on a developer machine; their outputs are committed in `web/`.
 |---|---|---|
 | Data build | [`pipeline/data/build_soib_data.py`](../pipeline/data/build_soib_data.py) | SoIB CSVs → `web/soib.json` (942 species, 728 KB) and `web/states.json` (28 states, 175 KB) |
 | 3D build | [`pipeline/blender/bird_builder.py`](../pipeline/blender/bird_builder.py) | Species specifications → six animated `.glb` files. Runs in Blender 5.3 (it was driven through the Blender MCP add-on during the project) |
+| Range map build | [`pipeline/data/build_range_map.py`](../pipeline/data/build_range_map.py) | SoIB range-map tables and grid → `web/map/` |
 | Model packing | [`pipeline/models/pack_models.sh`](../pipeline/models/pack_models.sh) | `.glb` files → meshopt compression (about 3.5 MB → 0.8 MB) → base64 in `web/birds.json` |
 
 How the 3D birds are built: each bird is lofted from elliptical cross-sections (body, head, beak), with airfoil-shaped inner and outer wings, separate flight feathers along the trailing edge, a feathered tail and per-vertex colours computed from species colour functions. The wings are animated with a 24-frame flap cycle; the page slows the cycle down or holds it to make the bird glide. Models are packed as base64 because the artifact host does not serve `.glb` files directly.
@@ -43,6 +44,8 @@ How the 3D birds are built: each bird is lofted from elliptical cross-sections (
 | `web/soib.json` | 728 KB | Per species: names, habitat, migratory status, IUCN and WPA status, priority, long-term and current trend with 95% intervals, range size, SoIB 2023 statuses, yearly index series, SoIB projections |
 | `web/states.json` | 175 KB | Per state, per species: long-term and current trend with intervals, categories, priority |
 | `web/birds.json` | 1.1 MB | Six meshopt-compressed glTF models, base64 |
+| `web/map/grid.json` | 316 KB | 6,253 grid cells (25 km) on a 0.225° lattice, state of each cell, species index, monthly species richness, month-by-status table |
+| `web/map/sp_00–15.json` | 4.3 MB in 16 shards | Per species: cell, seasonal status and modelled occupancy, 3 bytes per cell; loaded only when a species is picked |
 
 Libraries are loaded from jsDelivr at runtime: three.js 0.170 with `GLTFLoader`, `MeshoptDecoder` and `RoomEnvironment`. Fonts come from Google Fonts.
 
@@ -64,8 +67,18 @@ Libraries are loaded from jsDelivr at runtime: three.js 0.170 with `GLTFLoader`,
 |---|---|
 | 3D sky and birds | The hero flight and one bird per species section; drag to turn the bird |
 | Species stories + Compare | Six species with the SoIB yearly index chart, alert, plain-language summary, local names (Hindi, Kannada, Bengali), Karnataka trend and links |
+| Range heat map | Canvas map of India: glow per 25 km cell, state borders, month slider with Play, year slider, hover details, top states, synthesised birdsong toggle |
 | Atlas view | All 942 species, filterable by state, habitat and trend; a dialog with the yearly chart for any species; CSV copy |
 | Explorer view | File input, simulated sample, filters, campus mode, yearly chart, four-step results table, validation table |
+
+## Range heat map in detail
+
+- **Data.** SoIB's range map table gives, for each species and 25 km cell, a seasonal status (year-round, winter, summer or passage) and a modelled occupancy (0–1). Cells are assigned to the state SoIB lists most often for them.
+- **Months.** Each status gets a weight per month from an approximate Indian migration calendar (stored in `grid.json`); a cell's value is occupancy × weight. Play interpolates between months.
+- **All birds.** Species richness per cell per month = the sum of every species' value; precomputed in the build.
+- **Years.** For species with a SoIB yearly index, the year slider scales the map by √(index in that year ÷ index in 2025). SoIB has no year-by-year maps, so the spatial pattern stays the recent one; the page says so.
+- **Drawing.** Values are written into a 130 × 135 pixel image (one pixel per cell), drawn twice on a canvas: blurred for the glow, then crisp. State borders are traced where neighbouring cells belong to different states.
+- **Birdsong.** Short chirps, trills and whistles synthesised with the Web Audio API, very quiet, started only by a click; their density follows how much the current map shows. They are not recordings of any species.
 
 ## Trend engine in detail
 
